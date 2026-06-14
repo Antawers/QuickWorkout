@@ -4,14 +4,16 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -21,243 +23,279 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.boycovd.quickworkout.ui.theme.QuickWorkoutTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity : ComponentActivity() {
+    private val viewModel: WorkoutViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            QuickWorkoutTheme {
-                Surface(
+            MaterialTheme {
+                androidx.compose.material3.Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFF121212) // Наш глубокий черный фон #121212
+                    color = Color(0xFF121212)
                 ) {
-                    Greeting()
+                    WorkoutScreen(viewModel = viewModel)
                 }
             }
         }
     }
+}
+
+@Composable
+fun WorkoutScreen(viewModel: WorkoutViewModel) {
+    // Подписываемся на состояние из ViewModel по самому свежему стандарту
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    // Передаем данные состояния и действия в наш UI-контейнер
+    WorkoutContent(
+        state = state,
+        onExerciseClick = { exercise -> viewModel.onExerciseClicked(exercise) },
+        onAmountChange = { text -> viewModel.onInputTextChanged(text) },
+        onSaveClick = { viewModel.onSaveClicked() },
+        onDismiss = { viewModel.onDismissBottomSheet() }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Greeting(modifier: Modifier = Modifier) {
-    // Твой оригинальный список упражнений с тестовыми данными
-    val exercises = remember {
-        listOf(
-            WorkoutExercise(name = "Отжимания", todaySum = 50, yearlyGoal = 10000, yearlyProgress = 50),
-            WorkoutExercise(name = "Подтягивания", todaySum = 12, yearlyGoal = 2500, yearlyProgress = 12)
-        )
-    }
-
-    // Состояния для управления интерактивной шторкой [cite: 7]
-    var showBottomSheet by remember { mutableStateOf(false) }
-    var selectedExercise by remember { mutableStateOf<WorkoutExercise?>(null) }
-    var inputText by remember { mutableStateOf("") }
+fun WorkoutContent(
+    state: WorkoutState,
+    onExerciseClick: (WorkoutExercise) -> Unit,
+    onAmountChange: (String) -> Unit,
+    onSaveClick: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    // 1. Создаем «маяк» для управления фокусом
     val focusRequester = remember { FocusRequester() }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
-        // Текст-заголовок тренировки
-        Text(
-            text = "13.06.2026",
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White
-        )
+    androidx.compose.material3.Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color(0xFF121212)
+    ) { paddingValues ->
+        androidx.compose.foundation.lazy.LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Text(
+                    text = "Мои Тренировки",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = Color.White,
+                    modifier = Modifier.padding(vertical = 24.dp)
+                )
+            }
 
-        // Цикл отрисовки карточек [cite: 3]
-        exercises.forEach { exercise ->
-            ExerciseCard(
-                exercise = exercise,
-                onClick = {
-                    selectedExercise = exercise
-                    inputText = "" // Очищаем поле ввода для нового подхода [cite: 11]
-                    showBottomSheet = true // Открываем шторку [cite: 7]
-                }
-            )
+            items(state.exercises) { exercise ->
+                ExerciseCard(
+                    exercise = exercise,
+                    onClick = { onExerciseClick(exercise) }
+                )
+            }
         }
     }
 
-    // ИНТЕРАКТИВНАЯ ШТОРКА (Вне основного Column) [cite: 7]
-    if (showBottomSheet && selectedExercise != null) {
-        ModalBottomSheet(
-            onDismissRequest = { showBottomSheet = false },
-            containerColor = Color(0xFF1E1E1E) // Наш фирменный темно-серый цвет плиток #1E1E1E [cite: 21]
-        ) {
-            // Вызываем клавиатуру автоматически при открытии шторки [cite: 7]
-            LaunchedEffect(Unit) {
-                focusRequester.requestFocus()
-            }
+    if (state.showBottomSheet && state.selectedExercise != null) {
+        // 2. Триггер LaunchedEffect: сработает ОДИН РАЗ при появлении шторки на экране
+        LaunchedEffect(state.selectedExercise) {
+            focusRequester.requestFocus()
+        }
 
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            containerColor = Color(0xFF1E1E1E),
+            contentColor = Color.White
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 36.dp, start = 16.dp, end = 16.dp),
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 48.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Динамический заголовок шторки [cite: 4]
+                // Крупное название упражнения
                 Text(
-                    text = selectedExercise!!.name.uppercase(),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White
+                    text = state.selectedExercise.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color.White,
+                    textAlign = TextAlign.Center
                 )
 
-                // Поле ввода TextField с автофокусом и цифровой клавиатурой
+                // Ультра-эргономичное поле ввода
                 TextField(
-                    value = inputText,
-                    onValueChange = { newValue ->
-                        if (newValue.all { it.isDigit() } && newValue.length <= 4) {
-                            inputText = newValue
-                        }
-                    },
-                    textStyle = MaterialTheme.typography.headlineMedium.copy(
-                        color = Color(0xFF00E5FF), // Наш фирменный неоновый бирюзовый [cite: 21]
-                        textAlign = TextAlign.Center
-                    ),
+                    value = state.inputText,
+                    onValueChange = onAmountChange,
+                    // Вместо длинного вопроса оставляем только крупную подсказку «0»
                     placeholder = {
                         Text(
-                            text = "0",
-                            modifier = Modifier.fillMaxWidth(),
-                            textAlign = TextAlign.Center,
-                            color = Color.Gray
+                            "0",
+                            color = Color.Gray,
+                            style = MaterialTheme.typography.bodyLarge
                         )
                     },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number // Только крупные цифры [cite: 8]
-                    ),
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color(0xFF00E5FF),
-                        unfocusedIndicatorColor = Color.Gray
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth(0.5f)
-                        .focusRequester(focusRequester) // Привязываем пульт фокуса [cite: 7]
-                )
-
-                // Неоновая кнопка сохранения [cite: 9, 21]
-                Button(
-                    onClick = { showBottomSheet = false }, // На следующем этапе привяжем к ViewModel и Room [cite: 10]
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF00E5FF), // Бирюзовый акцент #00E5FF [cite: 21]
-                        contentColor = Color.Black
-                    ),
+                    // 3. Привязываем наш маяк фокуса к этому полю
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .focusRequester(focusRequester),
+                    singleLine = true,
+                    // Настраиваем тип клавиатуры (цифры) и меняем кнопку Enter на действие "Done" (Готово)
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done
+                    ),
+                    // 4. Перехватываем нажатие кнопки "Готово" на клавиатуре и вызываем сохранение
+                    keyboardActions = KeyboardActions(
+                        onDone = { onSaveClick() }
+                    ),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFF2D2D2D),
+                        unfocusedContainerColor = Color(0xFF2D2D2D),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedIndicatorColor = Color(0xFF4CAF50) // Зеленая полоса при фокусе
+                    )
+                )
+
+                // Кнопка сохранения (оставили как дублирующий силовой элемент)
+                Button(
+                    onClick = onSaveClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
                 ) {
-                    Text(text = "СОХРАНИТЬ", style = MaterialTheme.typography.bodyLarge)
+                    Text(text = "СОХРАНИТЬ", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
     }
 }
 
+// Новая карточка упражнения
 @Composable
-fun ExerciseCard(exercise: WorkoutExercise, onClick: () -> Unit) {
+fun ExerciseCard(
+    exercise: WorkoutExercise,
+    onClick: () -> Unit
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }, // Клик по всей плитке запускает шторку [cite: 6, 7]
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF1E1E1E) // Цвет плитки #1E1E1E [cite: 21]
-        )
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = exercise.name.uppercase(),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White
-            )
-            Text(
-                text = "Сегодня: ${exercise.todaySum}", // Берем реальное значение из класса [cite: 5]
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.Gray
-            )
-
-            // Твой бирюзовый прогресс-бар годовой цели [cite: 5, 21]
-            if (exercise.yearlyGoal != null) { // Скрываем шкалу, если цель не задана [cite: 16]
-                val progress = exercise.yearlyProgress.toFloat() / exercise.yearlyGoal.toFloat()
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = Color(0xFF00E5FF), // Неоновый бирюзовый [cite: 21]
-                    trackColor = Color(0xFF333333)
+            // Верхняя строка: Название и сумма за сегодня
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = exercise.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White
                 )
+                Text(
+                    text = "Сегодня: ${exercise.todaySum}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color(0xFF4CAF50) // Зеленый акцент
+                )
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    val remaining = exercise.yearlyGoal - exercise.yearlyProgress
+            // Если у упражнения задана цель на год — показываем прогресс-бар
+            if (exercise.yearlyGoal != null && exercise.yearlyGoal > 0) {
+                // Вычисляем процент выполнения цели (от 0.0 до 1.0)
+                val progressFraction =
+                    exercise.yearlyProgress.toFloat() / exercise.yearlyGoal.toFloat()
+                // Ограничиваем значение в пределах от 0f до 1f, чтобы не сломать графику
+                val coercedProgress = progressFraction.coerceIn(0f, 1f)
+                val percentage = (coercedProgress * 100).toInt()
 
-                    // 1. Текст: Осталось до цели
-                    Text(
-                        text = "Осталось до цели: $remaining",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.Gray
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Прогресс за год: ${exercise.yearlyProgress} / ${exercise.yearlyGoal}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
+                        )
+                        Text(
+                            text = "$percentage%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray
+                        )
+                    }
 
-                    // 2. Текст: План на сегодня
-                    Text(
-                        text = "План на сегодня: ${remaining / 200}", // Временный расчет
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.Gray
+                    // Современный плоский индикатор прогресса
+                    LinearProgressIndicator(
+                        progress = { coercedProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF4CAF50),
+                        trackColor = Color(0xFF333333)
                     )
                 }
             }
         }
     }
 }
-
-// Твой оригинальный класс данных без изменений [cite: 4]
-data class WorkoutExercise(
-    val name: String,
-    val todaySum: Int,
-    val yearlyGoal: Int?,
-    val yearlyProgress: Int
-)
 
 @Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun QuickWorkoutPreview() {
-    QuickWorkoutTheme {
-        Surface(
+    MaterialTheme {
+        androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxSize(),
             color = Color(0xFF121212)
         ) {
-            Greeting()
+            WorkoutContent(
+                state = WorkoutState(
+                    exercises = listOf(
+                        WorkoutExercise(
+                            name = "Отжимания (Превью)",
+                            todaySum = 30,
+                            yearlyGoal = 10000,
+                            yearlyProgress = 1500
+                        ),
+                        WorkoutExercise(
+                            name = "Подтягивания (Превью)",
+                            todaySum = 10,
+                            yearlyGoal = 2500,
+                            yearlyProgress = 400
+                        )
+                    )
+                ),
+                onExerciseClick = {},
+                onAmountChange = {},
+                onSaveClick = {},
+                onDismiss = {}
+            )
         }
     }
 }
