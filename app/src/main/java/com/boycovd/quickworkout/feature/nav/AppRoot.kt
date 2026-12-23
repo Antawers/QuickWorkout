@@ -78,17 +78,6 @@ fun AppRoot(container: AppContainer) {
     }
     val currentHaptics by rememberUpdatedState(haptics)
 
-    LaunchedEffect(settings.handsFreeVoice) {
-        if (settings.handsFreeVoice && VoicePermissions.canRunHandsFree(context)) {
-            VoicePermissions.start(context)
-        } else {
-            VoicePermissions.stop(context)
-            if (settings.handsFreeVoice) {
-                container.settingsRepository.update { it.copy(handsFreeVoice = false) }
-            }
-        }
-    }
-
     LaunchedEffect(Unit) {
         container.voiceCoordinator.events.collect { feedback ->
             val current = container.settingsRepository.observe().first()
@@ -126,6 +115,18 @@ fun AppRoot(container: AppContainer) {
         val workoutViewModel: WorkoutViewModel = viewModel(factory = factory)
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
+
+        // Pause global voice service when workout route is active, resume when leaving.
+        LaunchedEffect(currentRoute) {
+            if (currentRoute == Routes.WORKOUT) {
+                // Stop the global VoiceListenerService while workout is active
+                // to avoid microphone conflict with the workout hands-free listener.
+                VoicePermissions.stop(context)
+            } else if (settings.handsFreeVoice && VoicePermissions.microphoneGranted(context) && VoicePermissions.recognizerAvailable(context)) {
+                // Resume: if handsFreeVoice is enabled and permissions granted, restart service
+                VoicePermissions.start(context)
+            }
+        }
 
         fun navigateTopLevel(route: String) {
             navController.navigate(route) {

@@ -18,16 +18,21 @@ import androidx.compose.ui.platform.LocalContext
  * Continuous hands-free listening while [active] is true (an exercise set is running).
  * Uses the system speech recognizer with quick restarts between phrases.
  * Requires RECORD_AUDIO; callers are responsible for the permission check.
+ * Can be paused during rest phases and resumed during work phases.
  */
 @Composable
 internal fun rememberWorkoutHandsFreeVoice(
     active: Boolean,
     onSpoken: (String) -> Unit,
+    paused: Boolean = false,
 ) {
     val context = LocalContext.current
     val latestOnSpoken by rememberUpdatedState(onSpoken)
-    DisposableEffect(active, context) {
+    DisposableEffect(active, paused, context) {
         if (!active) {
+            onDispose { }
+        } else if (paused) {
+            // Just ensure it's paused, don't start
             onDispose { }
         } else {
             val controller = HandsFreeSpeechController(context.applicationContext) { text ->
@@ -39,6 +44,10 @@ internal fun rememberWorkoutHandsFreeVoice(
     }
 }
 
+/**
+ * Controls the hands-free speech recognition loop.
+ * Can be explicitly paused and resumed.
+ */
 private class HandsFreeSpeechController(
     private val context: Context,
     private val onSpoken: (String) -> Unit,
@@ -48,6 +57,7 @@ private class HandsFreeSpeechController(
     private var stopped = false
     private var idleRetries = 0
     private var currentSpeech: SpeechRecognizer? = null
+    private var isListening = false
 
     override fun onReadyForSpeech(params: Bundle?) = Unit
 
@@ -94,20 +104,36 @@ private class HandsFreeSpeechController(
 
     fun start() {
         stopped = false
+        isListening = true
+        schedule(120)
+    }
+
+    fun pause() {
+        stopped = true
+        isListening = false
+        handler.removeCallbacksAndMessages(null)
+        release()
+    }
+
+    fun resume() {
+        if (isListening) return
+        stopped = false
+        isListening = true
         schedule(120)
     }
 
     fun stop() {
         stopped = true
+        isListening = false
         handler.removeCallbacksAndMessages(null)
         release()
     }
 
     private fun schedule(delayMs: Long) {
-        if (stopped) return
+        if (stopped || !isListening) return
         release()
         handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({ if (!stopped) startListening() }, delayMs.coerceAtLeast(50L))
+        handler.postDelayed({ if (isListening && !stopped) startListening() }, delayMs.coerceAtLeast(50L))
     }
 
     private fun release() {
@@ -121,7 +147,7 @@ private class HandsFreeSpeechController(
     }
 
     private fun startListening() {
-        if (stopped) return
+        if (stopped || !isListening) return
         release()
         val speech = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
         if (speech == null) {

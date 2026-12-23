@@ -414,6 +414,7 @@ private fun WorkoutActiveContent(
                         voice = voice,
                         viewModel = viewModel,
                         onWeightDialog = onWeightDialog,
+                        phase = phase,
                     )
                 } else {
                     RepsWorkPhase(
@@ -423,6 +424,7 @@ private fun WorkoutActiveContent(
                         voice = voice,
                         viewModel = viewModel,
                         onWeightDialog = onWeightDialog,
+                        phase = phase,
                     )
                 }
 
@@ -565,6 +567,7 @@ private fun RepsWorkPhase(
     voice: VoiceInput,
     viewModel: WorkoutViewModel,
     onWeightDialog: () -> Unit,
+    phase: WorkoutPhase,
 ) {
     val haptics = LocalHaptics.current
     var amountText by rememberSaveable(session.exerciseIndex, session.setIndex) {
@@ -622,6 +625,7 @@ private fun RepsWorkPhase(
             } else {
                 "Голосовой ввод"
             },
+            paused = phase == WorkoutPhase.REST,
             onBeforeLaunch = { amountText = "" },
         )
 
@@ -650,6 +654,7 @@ private fun TimedWorkPhase(
     voice: VoiceInput,
     viewModel: WorkoutViewModel,
     onWeightDialog: () -> Unit,
+    phase: WorkoutPhase,
 ) {
     val haptics = LocalHaptics.current
     Column(
@@ -706,6 +711,7 @@ private fun TimedWorkPhase(
             } else {
                 "Голосовой ввод"
             },
+            paused = phase == WorkoutPhase.REST,
         )
         Spacer(Modifier.height(12.dp))
         if (entry.item.equipment != Equipment.NONE) {
@@ -797,6 +803,7 @@ private fun RestPhase(
 private fun VoiceButton(
     voice: VoiceInput,
     label: String,
+    paused: Boolean = false,
     onBeforeLaunch: () -> Unit = {},
 ) {
     val haptics = LocalHaptics.current
@@ -806,12 +813,12 @@ private fun VoiceButton(
             onBeforeLaunch()
             voice.launch()
         },
-        enabled = voice.available,
+        enabled = voice.available && !paused,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Icon(MicIcon, contentDescription = null)
         Spacer(Modifier.width(8.dp))
-        Text(if (voice.available) label else "Голосовой ввод недоступен")
+        Text(if (voice.available && !paused) label else "Голосовой ввод приостановлен")
     }
 }
 
