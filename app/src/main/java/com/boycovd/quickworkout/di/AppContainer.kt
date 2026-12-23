@@ -1,7 +1,9 @@
 package com.boycovd.quickworkout.di
 
 import android.content.Context
+import com.boycovd.quickworkout.core.domain.AndroidMonotonicClock
 import com.boycovd.quickworkout.core.domain.AppClock
+import com.boycovd.quickworkout.core.domain.MonotonicClock
 import com.boycovd.quickworkout.core.domain.SystemClock
 import com.boycovd.quickworkout.core.domain.UndoManager
 import com.boycovd.quickworkout.core.domain.VoiceCommandCoordinator
@@ -27,6 +29,7 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
     val clock: AppClock = SystemClock()
+    val monotonicClock: MonotonicClock = AndroidMonotonicClock()
     val database by lazy { AppDatabase.get(appContext) }
     val trackerRepository: TrackerRepository by lazy { TrackerRepositoryImpl(database, clock) }
     val settingsRepository: SettingsRepository by lazy { SettingsRepositoryImpl(appContext) }

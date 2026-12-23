@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -46,6 +47,8 @@ import com.boycovd.quickworkout.feature.stats.StatsViewModel
 import com.boycovd.quickworkout.feature.voice.VoicePermissions
 import com.boycovd.quickworkout.feature.weight.WeightScreen
 import com.boycovd.quickworkout.feature.weight.WeightViewModel
+import com.boycovd.quickworkout.feature.workout.WorkoutScreen
+import com.boycovd.quickworkout.feature.workout.WorkoutViewModel
 import com.boycovd.quickworkout.ui.components.AppSnackbarHost
 import com.boycovd.quickworkout.ui.theme.QuickWorkoutTheme
 import com.boycovd.quickworkout.ui.util.AndroidHaptics
@@ -56,6 +59,7 @@ import kotlinx.coroutines.flow.first
 
 private object Routes {
     const val DASHBOARD = "dashboard"
+    const val WORKOUT = "workout"
     const val STATS = "stats"
     const val WEIGHT = "weight"
     const val SETTINGS = "settings"
@@ -119,6 +123,7 @@ fun AppRoot(container: AppContainer) {
     ) {
         val navController = rememberNavController()
         val factory = androidx.compose.runtime.remember { AppViewModelFactory(container) }
+        val workoutViewModel: WorkoutViewModel = viewModel(factory = factory)
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
 
@@ -137,8 +142,11 @@ fun AppRoot(container: AppContainer) {
             }
         }
 
-        LaunchedEffect(settings.effectiveFlags.showWeightTab, currentRoute) {
+        LaunchedEffect(settings.effectiveFlags.showWeightTab, settings.workoutModeEnabled, currentRoute) {
             if (!settings.effectiveFlags.showWeightTab && currentRoute == Routes.WEIGHT) {
+                navigateTopLevel(Routes.DASHBOARD)
+            }
+            if (!settings.workoutModeEnabled && currentRoute == Routes.WORKOUT) {
                 navigateTopLevel(Routes.DASHBOARD)
             }
         }
@@ -157,6 +165,17 @@ fun AppRoot(container: AppContainer) {
                             icon = { Icon(Icons.Filled.Home, contentDescription = "Сегодня") },
                             label = { Text("Сегодня") },
                         )
+                        if (settings.workoutModeEnabled) {
+                            NavigationBarItem(
+                                selected = currentRoute == Routes.WORKOUT,
+                                onClick = {
+                                    haptics.tap()
+                                    navigateTopLevel(Routes.WORKOUT)
+                                },
+                                icon = { Icon(Icons.Filled.PlayArrow, contentDescription = "Тренировка") },
+                                label = { Text("Тренировка") },
+                            )
+                        }
                         if (settings.effectiveFlags.showStatsTab) {
                             NavigationBarItem(
                                 selected = currentRoute == Routes.STATS,
@@ -202,6 +221,15 @@ fun AppRoot(container: AppContainer) {
                             onOpenSettings = { navigateTopLevel(Routes.SETTINGS) },
                             snackbarHostState = snackbarHostState,
                             externalBurst = voiceBurst,
+                        )
+                    }
+                    composable(Routes.WORKOUT) {
+                        WorkoutScreen(
+                            viewModel = workoutViewModel,
+                            onOpenSettings = {
+                                settingsResetSignal++
+                                navigateTopLevel(Routes.SETTINGS)
+                            },
                         )
                     }
                     composable(Routes.STATS) {

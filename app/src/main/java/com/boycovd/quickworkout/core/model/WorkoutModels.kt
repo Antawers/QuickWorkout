@@ -72,7 +72,8 @@ data class WorkoutSession(
     val totalSets: Int get() = plan.sumOf { it.plan.sets }
     val canUndo: Boolean
         get() = completed.isNotEmpty() &&
-            (phase == WorkoutPhase.WORK || phase == WorkoutPhase.REST || phase == WorkoutPhase.FINISHED)
+            (phase == WorkoutPhase.PREPARE || phase == WorkoutPhase.WORK ||
+                phase == WorkoutPhase.REST || phase == WorkoutPhase.FINISHED)
 
     val currentWeightKg: Double?
         get() {
