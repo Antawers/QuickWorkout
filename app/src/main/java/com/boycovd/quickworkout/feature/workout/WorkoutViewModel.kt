@@ -15,6 +15,7 @@ import com.boycovd.quickworkout.core.model.Equipment
 import com.boycovd.quickworkout.core.model.MeasurementType
 import com.boycovd.quickworkout.core.model.TrackerEntry
 import com.boycovd.quickworkout.core.model.TrackerKind
+import com.boycovd.quickworkout.core.model.WorkoutCue
 import com.boycovd.quickworkout.core.model.WorkoutPhase
 import com.boycovd.quickworkout.core.model.WorkoutPlanEntry
 import com.boycovd.quickworkout.core.model.WorkoutSession
@@ -89,9 +90,13 @@ class WorkoutViewModel(
     private val _hints = MutableStateFlow(WorkoutItemHints())
     private val _events = MutableSharedFlow<WorkoutEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<WorkoutEvent> = _events.asSharedFlow()
+    private val _cues = MutableSharedFlow<WorkoutCue>(extraBufferCapacity = 8)
+    val cues: SharedFlow<WorkoutCue> = _cues.asSharedFlow()
 
     private val mutex = Mutex()
     private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
+    private var timedTickKey: Triple<Int, Int, Long>? = null
+    private var lastTimedTickSecond: Int = Int.MAX_VALUE
 
     /** Active, non-archived exercises from "Моя тренировка" in plan order. */
     private val planFlow: Flow<List<WorkoutPlanEntry>> = combine(
@@ -366,6 +371,7 @@ class WorkoutViewModel(
 
                 WorkoutPhase.REST -> {
                     if (nowMono < current.phaseDeadlineMono) return current
+                    _cues.tryEmit(WorkoutCue.REST_DONE)
                     current = WorkoutEngine.finishRest(current, current.phaseDeadlineMono)
                 }
 
@@ -416,7 +422,23 @@ class WorkoutViewModel(
         if (current.phaseDeadlineMono > 0L || advanced.phaseDeadlineMono > 0L) {
             _nowMono.value = nowMono
         }
+        emitTimedTicks(advanced, nowMono)
         if (!advanced.isRunning) return null
         return nextWaitMs(advanced, nowMono)
+    }
+
+    /** Emits [WorkoutCue.TIMED_TICK] once for each of the last 3 seconds of a timed set. */
+    private fun emitTimedTicks(session: WorkoutSession, nowMono: Long) {
+        if (session.phase != WorkoutPhase.WORK || session.currentEntry?.isTimed != true) return
+        val key = Triple(session.exerciseIndex, session.setIndex, session.phaseDeadlineMono)
+        if (key != timedTickKey) {
+            timedTickKey = key
+            lastTimedTickSecond = Int.MAX_VALUE
+        }
+        val remaining = session.remainingSeconds(nowMono) ?: return
+        if (remaining in 1..3 && remaining < lastTimedTickSecond) {
+            lastTimedTickSecond = remaining
+            _cues.tryEmit(WorkoutCue.TIMED_TICK)
+        }
     }
 }

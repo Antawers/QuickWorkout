@@ -1,0 +1,139 @@
+package com.boycovd.quickworkout.feature.workout
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+
+/**
+ * Continuous hands-free listening while [active] is true (an exercise set is running).
+ * Uses the system speech recognizer with quick restarts between phrases.
+ * Requires RECORD_AUDIO; callers are responsible for the permission check.
+ */
+@Composable
+internal fun rememberWorkoutHandsFreeVoice(
+    active: Boolean,
+    onSpoken: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val latestOnSpoken by rememberUpdatedState(onSpoken)
+    DisposableEffect(active, context) {
+        if (!active) {
+            onDispose { }
+        } else {
+            val controller = HandsFreeSpeechController(context.applicationContext) { text ->
+                latestOnSpoken(text)
+            }
+            controller.start()
+            onDispose { controller.stop() }
+        }
+    }
+}
+
+private class HandsFreeSpeechController(
+    private val context: Context,
+    private val onSpoken: (String) -> Unit,
+) : RecognitionListener {
+    private val handler = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var stopped = false
+    private var idleRetries = 0
+
+    fun start() {
+        stopped = false
+        schedule(120)
+    }
+
+    fun stop() {
+        stopped = true
+        handler.removeCallbacksAndMessages(null)
+        release()
+    }
+
+    private fun schedule(delayMs: Long) {
+        if (stopped) return
+        release()
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({ if (!stopped) startListening() }, delayMs.coerceAtLeast(50L))
+    }
+
+    private fun release() {
+        val current = recognizer
+        recognizer = null
+        if (current != null) {
+            runCatching { current.cancel() }
+            runCatching { current.destroy() }
+        }
+    }
+
+    private fun startListening() {
+        if (stopped) return
+        release()
+        val speech = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
+        if (speech == null) {
+            schedule(1000)
+            return
+        }
+        recognizer = speech
+        speech.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) = Unit
+            override fun onBeginningOfSpeech() = Unit
+            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+            override fun onEndOfSpeech() = Unit
+            override fun onPartialResults(partialResults: Bundle?) = Unit
+            override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+            override fun onResults(results: Bundle?) {
+                if (stopped || recognizer !== speech) return
+                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                idleRetries = 0
+                if (!text.isNullOrBlank()) onSpoken(text)
+                schedule(150)
+            }
+
+            override fun onError(error: Int) {
+                if (stopped || recognizer !== speech) return
+                when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH,
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                    -> {
+                        idleRetries = (idleRetries + 1).coerceAtMost(6)
+                        schedule(80L * idleRetries)
+                    }
+
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> schedule(400)
+                    SpeechRecognizer.ERROR_CLIENT,
+                    SpeechRecognizer.ERROR_AUDIO,
+                    -> schedule(350)
+
+                    SpeechRecognizer.ERROR_NETWORK,
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                    -> schedule(900)
+
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> stop()
+                    else -> schedule(700)
+                }
+            }
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+        }
+        runCatching { speech.startListening(intent) }.onFailure {
+            if (recognizer === speech) schedule(700)
+        }
+    }
+}

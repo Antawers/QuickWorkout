@@ -17,6 +17,14 @@ data class WorkoutPlanEntry(
 
 enum class WorkoutPhase { IDLE, PREPARE, WORK, REST, FINISHED }
 
+/** Short sound/vibration cues during a workout. */
+enum class WorkoutCue {
+    /** A timed exercise is about to finish (last 3 seconds). */
+    TIMED_TICK,
+    /** The rest countdown has reached zero. */
+    REST_DONE,
+}
+
 /** One completed set saved during the current workout. */
 data class WorkoutSetResult(
     val planIndex: Int,
