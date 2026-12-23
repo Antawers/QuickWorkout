@@ -1,5 +1,6 @@
 package com.boycovd.quickworkout.feature.settings
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -7,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -24,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.boycovd.quickworkout.core.model.Equipment
 import com.boycovd.quickworkout.core.model.Goal
 import com.boycovd.quickworkout.core.model.GoalPeriod
 import com.boycovd.quickworkout.core.model.MeasurementType
@@ -31,6 +35,7 @@ import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.core.model.TrackerKind
 import com.boycovd.quickworkout.core.model.defaultQuickAdd
 import com.boycovd.quickworkout.core.model.displayName
+import com.boycovd.quickworkout.core.model.formatWeightKg
 import com.boycovd.quickworkout.ui.theme.SurfaceDark
 import com.boycovd.quickworkout.ui.util.hapticClick
 
@@ -55,6 +60,10 @@ fun ItemEditorSheet(
     var target by rememberSaveable(item?.id) {
         mutableStateOf(current.goal.target?.toString() ?: "")
     }
+    var equipment by rememberSaveable(item?.id) { mutableStateOf(current.equipment) }
+    var weight by rememberSaveable(item?.id) {
+        mutableStateOf(current.defaultWeightKg?.let(::formatWeightKg) ?: "")
+    }
 
     fun chooseMeasurement(value: MeasurementType) {
         measurement = value
@@ -70,6 +79,7 @@ fun ItemEditorSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 12.dp),
         ) {
@@ -109,6 +119,37 @@ fun ItemEditorSheet(
                         label = { Text(value.displayName()) },
                     )
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            Text("Снаряд (необязательно)", style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                Equipment.entries.forEach { value ->
+                    FilterChip(
+                        selected = equipment == value,
+                        onClick = hapticClick { equipment = value },
+                        label = { Text(if (value == Equipment.NONE) "Нет" else value.title) },
+                    )
+                }
+            }
+            if (equipment != Equipment.NONE) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = weight,
+                    onValueChange = { value ->
+                        val normalized = value.replace(',', '.')
+                        if (normalized.length <= 6 && normalized.matches(Regex("\\d*(\\.\\d*)?"))) {
+                            weight = value
+                        }
+                    },
+                    label = { Text("Вес по умолчанию, кг") },
+                    supportingText = { Text("Можно менять перед каждым подходом") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             Spacer(Modifier.height(12.dp))
 
@@ -177,6 +218,12 @@ fun ItemEditorSheet(
                                 unitLabel = unit.trim().ifBlank { measurement.defaultUnit },
                                 quickAddAmount = quickAdd.toIntOrNull()?.takeIf { it > 0 },
                                 goal = Goal(period, target.toIntOrNull()?.takeIf { it > 0 }),
+                                equipment = equipment,
+                                defaultWeightKg = if (equipment == Equipment.NONE) {
+                                    null
+                                } else {
+                                    weight.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 }
+                                },
                             ),
                         )
                     },

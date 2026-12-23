@@ -22,6 +22,7 @@ import com.boycovd.quickworkout.core.model.DashboardItem
 import com.boycovd.quickworkout.core.model.DisplayFlags
 import com.boycovd.quickworkout.core.model.GoalPeriod
 import com.boycovd.quickworkout.core.model.MeasurementType
+import com.boycovd.quickworkout.core.model.describe
 import com.boycovd.quickworkout.ui.components.GlassCard
 import com.boycovd.quickworkout.ui.components.NeonProgress
 import com.boycovd.quickworkout.ui.components.Odometer
@@ -99,6 +100,19 @@ fun TrackerCard(
                             color = NeonCyan,
                         )
                     }
+                }
+            }
+
+            if (!flags.valueOnly) {
+                item.equipment.describe(item.defaultWeightKg)?.let { equipmentLabel ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = equipmentLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 

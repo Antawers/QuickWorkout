@@ -61,8 +61,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boycovd.quickworkout.core.domain.epochDayToDate
 import com.boycovd.quickworkout.core.model.CalendarDay
 import com.boycovd.quickworkout.core.model.StatChartPage
+import com.boycovd.quickworkout.core.model.Equipment
 import com.boycovd.quickworkout.core.model.StatsRange
 import com.boycovd.quickworkout.core.model.TrackerEntry
+import com.boycovd.quickworkout.core.model.describe
 import com.boycovd.quickworkout.ui.components.AppSnackbarHost
 import com.boycovd.quickworkout.ui.theme.NeonCyan
 import com.boycovd.quickworkout.ui.theme.SurfaceElevated
@@ -317,9 +319,11 @@ fun StatsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
+                                val equipmentLabel = entry.equipment.describe(entry.weightKg)
+                                    ?.let { " · $it" }.orEmpty()
                                 Text(
                                     "${timeFormatter.format(Instant.ofEpochMilli(entry.performedAt))} · " +
-                                        "+${entry.amount} ${data.item.unitLabel}",
+                                        "+${entry.amount} ${data.item.unitLabel}$equipmentLabel",
                                     modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodyLarge,
                                 )
@@ -380,6 +384,8 @@ fun StatsScreen(
                         amount = amount,
                         performedAt = performedAt,
                         epochDay = target.day.epochDay,
+                        equipment = target.entry?.equipment ?: Equipment.NONE,
+                        weightKg = target.entry?.weightKg,
                     ),
                 )
                 editTarget = null

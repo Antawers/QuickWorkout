@@ -8,6 +8,8 @@ import com.boycovd.quickworkout.core.model.DisplayFlags
 import com.boycovd.quickworkout.core.model.DisplayMode
 import com.boycovd.quickworkout.core.model.Goal
 import com.boycovd.quickworkout.core.model.TrackerItem
+import com.boycovd.quickworkout.core.model.WorkoutPlanEntry
+import com.boycovd.quickworkout.core.model.WorkoutPlanItem
 import com.boycovd.quickworkout.di.AppContainer
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
     val items: List<TrackerItem> = emptyList(),
+    val workoutPlan: List<WorkoutPlanEntry> = emptyList(),
 )
 
 data class SettingsMessage(
@@ -36,7 +39,17 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<SettingsUiState> = combine(
         container.settingsRepository.observe(),
         container.trackerRepository.observeItems(includeArchived = true),
-    ) { settings, items -> SettingsUiState(settings, items) }
+        container.trackerRepository.observeWorkoutPlan(),
+    ) { settings, items, plan ->
+        val byId = items.associateBy { it.id }
+        SettingsUiState(
+            settings = settings,
+            items = items,
+            workoutPlan = plan.mapNotNull { row ->
+                byId[row.itemId]?.let { WorkoutPlanEntry(row, it) }
+            },
+        )
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
     fun setMode(mode: DisplayMode) {
@@ -104,10 +117,33 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun saveWorkoutPlanItem(planItem: WorkoutPlanItem) {
+        viewModelScope.launch {
+            container.trackerRepository.savePlanItem(planItem)
+            _events.emit(SettingsMessage("План тренировки обновлён"))
+        }
+    }
+
+    fun deleteWorkoutPlanItem(id: Long) {
+        viewModelScope.launch {
+            container.trackerRepository.deletePlanItem(id)
+            _events.emit(SettingsMessage("Упражнение убрано из тренировки"))
+        }
+    }
+
+    fun moveWorkoutPlanItem(id: Long, direction: Int) {
+        viewModelScope.launch {
+            container.trackerRepository.movePlanItem(id, direction)
+            _events.emit(SettingsMessage("Порядок тренировки обновлён"))
+        }
+    }
+
     fun clearAll() {
         viewModelScope.launch {
             container.trackerRepository.observeItems(true).first()
                 .forEach { container.trackerRepository.delete(it.id) }
+            container.trackerRepository.observeWorkoutPlan().first()
+                .forEach { container.trackerRepository.deletePlanItem(it.id) }
             _events.emit(SettingsMessage("Все данные удалены"))
         }
     }
@@ -143,7 +179,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                     _events.emit(
                         SettingsMessage(
                             "Восстановлено: ${result.items} элементов, " +
-                                "${result.goals} целей, ${result.entries} записей",
+                                "${result.goals} целей, ${result.entries} записей, " +
+                                "${result.plan} в плане тренировки",
                         ),
                     )
                 },

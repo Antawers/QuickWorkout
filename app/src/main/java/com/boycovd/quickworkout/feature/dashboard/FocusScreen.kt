@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.boycovd.quickworkout.core.domain.VoiceCommand
 import com.boycovd.quickworkout.core.model.DashboardItem
 import com.boycovd.quickworkout.core.model.MeasurementType
+import com.boycovd.quickworkout.core.model.describe
 import com.boycovd.quickworkout.ui.components.Odometer
 import com.boycovd.quickworkout.ui.components.ParticleBurst
 import com.boycovd.quickworkout.ui.theme.MutedText
@@ -88,6 +89,10 @@ fun FocusScreen(
                     style = MaterialTheme.typography.headlineMedium,
                     textAlign = TextAlign.Center,
                 )
+                item.equipment.describe(item.defaultWeightKg)?.let { equipmentLabel ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(equipmentLabel, color = MutedText)
+                }
                 Spacer(Modifier.height(12.dp))
                 Odometer(
                     value = entry.todayTotal,

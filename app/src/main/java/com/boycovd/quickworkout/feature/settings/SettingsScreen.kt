@@ -69,6 +69,7 @@ private enum class SettingsCategory(val title: String, val subtitle: String) {
     SCREEN("Экран и режим", "Полный, минимум, фокус, панели"),
     VOICE("Голос", "Кнопка и триггер «Запиши»"),
     ITEMS("Упражнения и привычки", "Список, порядок, цели"),
+    WORKOUT("Тренировка", "Режим, план, отдых, голос"),
     FEEL("Ощущения и тема", "Стекло, анимации, вибрация, сообщения"),
     DATA("Данные и бэкап", "Редактирование, экспорт, восстановление"),
 }
@@ -409,6 +410,18 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+
+                    SettingsCategory.WORKOUT -> {
+                        WorkoutSettingsSection(
+                            settings = state.settings,
+                            items = state.items,
+                            plan = state.workoutPlan,
+                            onUpdateSettings = viewModel::updateSettings,
+                            onSavePlanItem = viewModel::saveWorkoutPlanItem,
+                            onDeletePlanItem = viewModel::deleteWorkoutPlanItem,
+                            onMovePlanItem = viewModel::moveWorkoutPlanItem,
+                        )
                     }
 
                     SettingsCategory.FEEL -> {
