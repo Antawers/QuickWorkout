@@ -1,0 +1,524 @@
+package com.boycovd.quickworkout.feature.settings
+
+import android.Manifest
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.boycovd.quickworkout.core.model.DisplayMode
+import com.boycovd.quickworkout.core.model.MeasurementType
+import com.boycovd.quickworkout.core.model.TrackerItem
+import com.boycovd.quickworkout.feature.voice.VoicePermissions
+import java.time.LocalDate
+import kotlinx.coroutines.launch
+
+private enum class SettingsCategory(val title: String, val subtitle: String) {
+    SCREEN("Экран и режим", "Полный, минимум, фокус, панели"),
+    VOICE("Голос", "Кнопка и триггер «Запиши»"),
+    ITEMS("Упражнения и привычки", "Список, порядок, цели"),
+    FEEL("Ощущения и тема", "Стекло, анимации, вибрация"),
+    DATA("Данные и бэкап", "Редактирование, экспорт, восстановление"),
+}
+
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onOpenFocus: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val voicePermissionsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        if (grants[Manifest.permission.RECORD_AUDIO] == true) {
+            viewModel.updateSettings { it.copy(handsFreeVoice = true) }
+        } else {
+            scope.launch { snackbarHostState.showSnackbar("Нужен доступ к микрофону для триггера") }
+        }
+    }
+    var category by remember { mutableStateOf<SettingsCategory?>(null) }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(category) { scrollState.scrollTo(0) }
+
+    var editorOpen by remember { mutableStateOf(false) }
+    var editorTarget by remember { mutableStateOf<TrackerItem?>(null) }
+    var deleteTarget by remember { mutableStateOf<Long?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> if (uri != null) viewModel.export(uri) }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> if (uri != null) viewModel.exportBackup(uri) }
+
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) restoreUri = uri }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { message -> snackbarHostState.showSnackbar(message) }
+    }
+
+    Scaffold(
+        modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(padding)
+                .padding(16.dp),
+        ) {
+            val active = category
+            if (active == null) {
+                Text("Настройки", style = MaterialTheme.typography.headlineLarge)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Выберите раздел",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(18.dp))
+                SettingsCategory.entries.forEach { entry ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .clickable { category = entry },
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.title, style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    entry.subtitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                "→",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Локально на устройстве. Авто-бэкап включён.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                TextButton(onClick = { category = null }) { Text("← Категории") }
+                Text(active.title, style = MaterialTheme.typography.headlineLarge)
+                Spacer(Modifier.height(18.dp))
+
+                val flags = state.settings.effectiveFlags
+                when (active) {
+                    SettingsCategory.SCREEN -> {
+                        SectionTitle("Режим")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DisplayMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = state.settings.displayMode == mode,
+                                    onClick = { viewModel.setMode(mode) },
+                                    label = {
+                                        Text(
+                                            when (mode) {
+                                                DisplayMode.FULL -> "Полный"
+                                                DisplayMode.MINIMAL -> "Минимум"
+                                                DisplayMode.FOCUS -> "Фокус"
+                                            },
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (state.settings.displayMode == DisplayMode.FOCUS) {
+                            Spacer(Modifier.height(14.dp))
+                            Text("Элемент в фокусе", style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.height(8.dp))
+                            val activeItems = state.items.filter { !it.archived }
+                            if (activeItems.isEmpty()) {
+                                Text("Добавьте хотя бы один элемент", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                activeItems.forEach { item ->
+                                    FilterChip(
+                                        selected = item.id == state.settings.focusItemId,
+                                        onClick = {
+                                            viewModel.updateSettings { it.copy(focusItemId = item.id) }
+                                            onOpenFocus()
+                                        },
+                                        label = { Text(item.name) },
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                }
+                                Button(onClick = onOpenFocus, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Открыть фокус")
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        SectionTitle("Вкладки и панели")
+                        SwitchRow("Вкладка веса", flags.showWeightTab) { value ->
+                            viewModel.updateFlags { it.copy(showWeightTab = value) }
+                        }
+                        SwitchRow("Итоговая панель", flags.showSummary) { value ->
+                            viewModel.updateFlags { it.copy(showSummary = value) }
+                        }
+                        SwitchRow("Вкладка статистики", flags.showStatsTab) { value ->
+                            viewModel.updateFlags { it.copy(showStatsTab = value) }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        SectionTitle("Что показывать")
+                        SwitchRow("Цели", flags.showGoals) { value ->
+                            viewModel.updateFlags {
+                                it.copy(showGoals = value, showProgress = value, showPlan = value)
+                            }
+                        }
+                        SwitchRow("Прогресс", flags.showProgress) { value ->
+                            viewModel.updateFlags { it.copy(showProgress = value) }
+                        }
+                        SwitchRow("План на сегодня", flags.showPlan) { value ->
+                            viewModel.updateFlags { it.copy(showPlan = value) }
+                        }
+                        SwitchRow("Серия", flags.showStreak) { value ->
+                            viewModel.updateFlags { it.copy(showStreak = value) }
+                        }
+                        SwitchRow("Компактные карточки", flags.compactCards) { value ->
+                            viewModel.updateFlags { it.copy(compactCards = value) }
+                        }
+                        SwitchRow("Только число", flags.valueOnly) { value ->
+                            viewModel.updateFlags { it.copy(valueOnly = value) }
+                        }
+                    }
+
+                    SettingsCategory.VOICE -> {
+                        SectionTitle("Полный голосовой ввод")
+                        SwitchRow("Большая кнопка сверху", state.settings.fullVoiceMode) { value ->
+                            viewModel.updateSettings { it.copy(fullVoiceMode = value) }
+                        }
+                        Text(
+                            "Скажите «Отжимания, тридцать» — запись сохранится после паузы, без подтверждающего слова.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        SectionTitle("Триггер без нажатия")
+                        SwitchRow("Слушать слово-триггер", state.settings.handsFreeVoice) { value ->
+                            if (!value) {
+                                viewModel.updateSettings { it.copy(handsFreeVoice = false) }
+                            } else if (!VoicePermissions.recognizerAvailable(context)) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Системный распознаватель речи недоступен")
+                                }
+                            } else if (VoicePermissions.microphoneGranted(context)) {
+                                viewModel.updateSettings { it.copy(handsFreeVoice = true) }
+                            } else {
+                                voicePermissionsLauncher.launch(VoicePermissions.required().toTypedArray())
+                            }
+                        }
+                        val trigger = state.settings.voiceTrigger.ifBlank { "запиши" }
+                        if (state.settings.handsFreeVoice) {
+                            Text(
+                                "Слушает «$trigger» в фоне и сам начинает запись. " +
+                                    "Аудио обрабатывает системный распознаватель, приложение его не записывает.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = state.settings.voiceTrigger,
+                                onValueChange = { viewModel.updateSettings { s -> s.copy(voiceTrigger = it) } },
+                                label = { Text("Слово-триггер") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Фраза: «$trigger, отжимания, тридцать» — после паузы. " +
+                                "Начальное «$trigger» можно не говорить, если нажали кнопку.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        SectionTitle("В поле ввода")
+                        OutlinedTextField(
+                            value = state.settings.voiceCommand,
+                            onValueChange = { value ->
+                                viewModel.updateSettings { s -> s.copy(voiceCommand = value) }
+                            },
+                            label = { Text("Команда в поле ввода") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "Для нижней шторки: скажите число и это слово прямо в поле — сохранится без нажатия. " +
+                                "Пустое поле выключает команду.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    SettingsCategory.ITEMS -> {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Упражнения и привычки", style = MaterialTheme.typography.titleLarge)
+                            TextButton(onClick = {
+                                editorTarget = null
+                                editorOpen = true
+                            }) { Text("+ Добавить") }
+                        }
+                        state.items.forEachIndexed { index, item ->
+                            Card(
+                                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                shape = MaterialTheme.shapes.small,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.name, style = MaterialTheme.typography.titleLarge)
+                                        val subtitle = buildString {
+                                            append(
+                                                when (item.measurement) {
+                                                    MeasurementType.COUNT -> "Разы"
+                                                    MeasurementType.DURATION -> "Минуты"
+                                                    MeasurementType.CHECK -> "Чек"
+                                                },
+                                            )
+                                            if (item.goal.hasGoal) append(" · цель ${item.goal.target}")
+                                            if (item.archived) append(" · в архиве")
+                                        }
+                                        Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.moveItem(item.id, -1) },
+                                        enabled = index > 0,
+                                    ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Выше") }
+                                    IconButton(
+                                        onClick = { viewModel.moveItem(item.id, 1) },
+                                        enabled = index < state.items.lastIndex,
+                                    ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Ниже") }
+                                    IconButton(onClick = {
+                                        editorTarget = item
+                                        editorOpen = true
+                                    }) { Icon(Icons.Filled.Edit, contentDescription = "Изменить") }
+                                    TextButton(onClick = { viewModel.setArchived(item.id, !item.archived) }) {
+                                        Text(if (item.archived) "Вернуть" else "В архив")
+                                    }
+                                    IconButton(onClick = { deleteTarget = item.id }) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsCategory.FEEL -> {
+                        SectionTitle("Ощущения и тема")
+                        SwitchRow("Жидкое стекло", state.settings.glassDesign) { value ->
+                            viewModel.updateSettings { it.copy(glassDesign = value) }
+                        }
+                        SwitchRow("Анимации", state.settings.animationsEnabled) { value ->
+                            viewModel.updateSettings { it.copy(animationsEnabled = value) }
+                        }
+                        SwitchRow("Вибрация", state.settings.hapticsEnabled) { value ->
+                            viewModel.updateSettings { it.copy(hapticsEnabled = value) }
+                        }
+                        SwitchRow("Тёмная тема", state.settings.darkTheme) { value ->
+                            viewModel.updateSettings { it.copy(darkTheme = value) }
+                        }
+                    }
+
+                    SettingsCategory.DATA -> {
+                        SectionTitle("Статистика")
+                        SwitchRow("Редактирование записей", flags.allowStatsEditing) { value ->
+                            viewModel.updateFlags { it.copy(allowStatsEditing = value) }
+                        }
+                        Text(
+                            "Позволяет менять и удалять записи за прошлые дни на вкладке «Статистика».",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        SectionTitle("Бэкап и восстановление")
+                        Button(
+                            onClick = {
+                                backupExportLauncher.launch("quickworkout-backup-${LocalDate.now()}.json")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Экспорт бэкапа") }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Восстановить из файла") }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { exportLauncher.launch("quickworkout.csv") },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Экспорт CSV") }
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(
+                            onClick = { confirmClear = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Удалить все данные") }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Локально на устройстве. Авто-бэкап включён.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (editorOpen) {
+        ItemEditorSheet(
+            item = editorTarget,
+            onDismiss = { editorOpen = false },
+            onSave = { item ->
+                viewModel.saveItem(item)
+                editorOpen = false
+            },
+        )
+    }
+
+    deleteTarget?.let { id ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Удалить навсегда?") },
+            text = { Text("История этого элемента будет удалена без возможности восстановления.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.delete(id)
+                    deleteTarget = null
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Отмена") } },
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Очистить всё?") },
+            text = { Text("Все упражнения, привычки и записи будут удалены.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.clearAll()
+                    confirmClear = false
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } },
+        )
+    }
+
+    restoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text("Восстановить бэкап?") },
+            text = {
+                Text(
+                    "Текущие упражнения, привычки, цели, записи и настройки будут " +
+                        "заменены данными из файла.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.restoreBackup(uri)
+                    restoreUri = null
+                }) { Text("Восстановить") }
+            },
+            dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Отмена") } },
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge)
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

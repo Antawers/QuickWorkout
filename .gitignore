@@ -13,3 +13,13 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Local build artifacts and scratch files
+.kotlin/
+*.apk
+build_kotlin.log
+extract_src*.ps1
+out_jars.txt
+search_apis*.ps1
+search_result*.txt
+src_entries.txt
