@@ -41,6 +41,11 @@ private object Keys {
     val HAPTICS = booleanPreferencesKey("haptics")
     val INFO_MESSAGES = booleanPreferencesKey("info_messages")
     val DARK = booleanPreferencesKey("dark_theme")
+    val WORKOUT_MODE = booleanPreferencesKey("workout_mode")
+    val WORKOUT_REST_SECONDS = stringPreferencesKey("workout_rest_seconds")
+    val WORKOUT_VOICE = booleanPreferencesKey("workout_voice")
+    val WORKOUT_SOUND = booleanPreferencesKey("workout_sound")
+    val WORKOUT_VIBRATION = booleanPreferencesKey("workout_vibration")
 }
 
 class SettingsRepositoryImpl(private val context: Context) : SettingsRepository {
@@ -93,6 +98,12 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
             hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
             infoMessagesEnabled = prefs[Keys.INFO_MESSAGES] ?: false,
             darkTheme = prefs[Keys.DARK] ?: true,
+            workoutModeEnabled = prefs[Keys.WORKOUT_MODE] ?: false,
+            workoutRestSeconds = (prefs[Keys.WORKOUT_REST_SECONDS]?.toIntOrNull() ?: 60)
+                .coerceIn(5, 600),
+            workoutVoiceEnabled = prefs[Keys.WORKOUT_VOICE] ?: true,
+            workoutSoundEnabled = prefs[Keys.WORKOUT_SOUND] ?: true,
+            workoutVibrationEnabled = prefs[Keys.WORKOUT_VIBRATION] ?: true,
         )
     }
 
@@ -125,5 +136,10 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         prefs[Keys.HAPTICS] = settings.hapticsEnabled
         prefs[Keys.INFO_MESSAGES] = settings.infoMessagesEnabled
         prefs[Keys.DARK] = settings.darkTheme
+        prefs[Keys.WORKOUT_MODE] = settings.workoutModeEnabled
+        prefs[Keys.WORKOUT_REST_SECONDS] = settings.workoutRestSeconds.coerceIn(5, 600).toString()
+        prefs[Keys.WORKOUT_VOICE] = settings.workoutVoiceEnabled
+        prefs[Keys.WORKOUT_SOUND] = settings.workoutSoundEnabled
+        prefs[Keys.WORKOUT_VIBRATION] = settings.workoutVibrationEnabled
     }
 }

@@ -30,6 +30,7 @@ import com.boycovd.quickworkout.core.model.MeasurementType
 import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.core.model.TrackerKind
 import com.boycovd.quickworkout.core.model.defaultQuickAdd
+import com.boycovd.quickworkout.core.model.displayName
 import com.boycovd.quickworkout.ui.theme.SurfaceDark
 import com.boycovd.quickworkout.ui.util.hapticClick
 
@@ -105,15 +106,7 @@ fun ItemEditorSheet(
                     FilterChip(
                         selected = measurement == value,
                         onClick = hapticClick { chooseMeasurement(value) },
-                        label = {
-                            Text(
-                                when (value) {
-                                    MeasurementType.COUNT -> "Разы"
-                                    MeasurementType.DURATION -> "Минуты"
-                                    MeasurementType.CHECK -> "Чек"
-                                },
-                            )
-                        },
+                        label = { Text(value.displayName()) },
                     )
                 }
             }

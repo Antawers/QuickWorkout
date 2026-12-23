@@ -5,6 +5,7 @@ data class TrackerSnapshot(
     val items: List<BackupItem> = emptyList(),
     val goals: List<BackupGoal> = emptyList(),
     val entries: List<BackupEntry> = emptyList(),
+    val plan: List<WorkoutPlanItem> = emptyList(),
 )
 
 data class BackupItem(
@@ -18,6 +19,8 @@ data class BackupItem(
     val sortOrder: Int,
     val accentColor: Long?,
     val createdAt: Long,
+    val equipment: Equipment = Equipment.NONE,
+    val defaultWeightKg: Double? = null,
 )
 
 data class BackupGoal(
@@ -33,10 +36,13 @@ data class BackupEntry(
     val amount: Int,
     val performedAt: Long,
     val epochDay: Int,
+    val equipment: Equipment = Equipment.NONE,
+    val weightKg: Double? = null,
 )
 
 data class BackupRestoreResult(
     val items: Int,
     val goals: Int,
     val entries: Int,
+    val plan: Int = 0,
 )

@@ -51,8 +51,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boycovd.quickworkout.core.model.DisplayMode
-import com.boycovd.quickworkout.core.model.MeasurementType
 import com.boycovd.quickworkout.core.model.TrackerItem
+import com.boycovd.quickworkout.core.model.describe
+import com.boycovd.quickworkout.core.model.displayName
 import com.boycovd.quickworkout.feature.voice.VoicePermissions
 import com.boycovd.quickworkout.ui.components.AppSnackbarHost
 import com.boycovd.quickworkout.ui.util.LocalInfoMessagesEnabled
@@ -378,13 +379,10 @@ fun SettingsScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text(item.name, style = MaterialTheme.typography.titleLarge)
                                         val subtitle = buildString {
-                                            append(
-                                                when (item.measurement) {
-                                                    MeasurementType.COUNT -> "Разы"
-                                                    MeasurementType.DURATION -> "Минуты"
-                                                    MeasurementType.CHECK -> "Чек"
-                                                },
-                                            )
+                                            append(item.measurement.displayName())
+                                            item.equipment.describe(item.defaultWeightKg)?.let {
+                                                append(" · $it")
+                                            }
                                             if (item.goal.hasGoal) append(" · цель ${item.goal.target}")
                                             if (item.archived) append(" · в архиве")
                                         }

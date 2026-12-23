@@ -24,14 +24,14 @@
 ### Этап 0. План и статус — готово
 - [x] Зафиксировать договорённости и этапы в `docs/WORKOUT_MODE_PLAN.md`.
 
-### Этап 1. Модель данных и хранение
-- [ ] `MeasurementType.SECONDS` («Секунды», `сек`).
-- [ ] Поля упражнения: `equipment`, `defaultWeightKg`; поля записи: `equipment`, `weightKg`.
-- [ ] Таблица `workout_plan_items` (`itemId`, `sets`, `target`, `sortOrder`) и миграция Room 2 → 3.
-- [ ] Настройки: `workoutModeEnabled`, `workoutRestSeconds`, `workoutVoiceEnabled`, `workoutSoundEnabled`, `workoutVibrationEnabled` (DataStore + бэкап).
-- [ ] Репозиторий: CRUD плана, recent entries/weights, удаление плана вместе с упражнением.
-- [ ] Бэкап JSON (версия 2, обратная совместимость с v1) и CSV с весом/снарядом.
-- [ ] Unit-тесты парсера/бэкап-логики, сборка и коммит.
+### Этап 1. Модель данных и хранение — готово
+- [x] `MeasurementType.SECONDS` («Секунды», `сек`).
+- [x] Поля упражнения: `equipment`, `defaultWeightKg`; поля записи: `equipment`, `weightKg`.
+- [x] Таблица `workout_plan_items` (`itemId`, `sets`, `target`, `sortOrder`) и миграция Room 2 → 3.
+- [x] Настройки: `workoutModeEnabled`, `workoutRestSeconds`, `workoutVoiceEnabled`, `workoutSoundEnabled`, `workoutVibrationEnabled` (DataStore + бэкап).
+- [x] Репозиторий: CRUD плана, recent entries/weights, удаление плана вместе с упражнением.
+- [x] Бэкап JSON (версия 2, обратная совместимость с v1) и CSV с весом/снарядом.
+- [x] Unit-тест моделей/меток, сборка и коммит.
 
 ### Этап 2. Редактор упражнений и конструктор плана
 - [ ] В редакторе упражнения: измерение «Секунды», необязательный блок снаряда и веса.

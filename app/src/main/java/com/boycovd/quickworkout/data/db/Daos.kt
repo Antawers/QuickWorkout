@@ -42,6 +42,33 @@ interface TrackerDao {
     @Query("DELETE FROM item_goals WHERE itemId = :itemId")
     suspend fun deleteGoalsOfItem(itemId: Long)
 
+    @Query("DELETE FROM workout_plan_items WHERE itemId = :itemId")
+    suspend fun deletePlanOfItem(itemId: Long)
+
+    @Query("SELECT * FROM workout_plan_items ORDER BY sortOrder, id")
+    fun observePlan(): Flow<List<WorkoutPlanItemEntity>>
+
+    @Query("SELECT * FROM workout_plan_items ORDER BY sortOrder, id")
+    suspend fun allPlan(): List<WorkoutPlanItemEntity>
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM workout_plan_items")
+    suspend fun nextPlanSortOrder(): Int
+
+    @Insert
+    suspend fun insertPlan(item: WorkoutPlanItemEntity): Long
+
+    @Update
+    suspend fun updatePlan(item: WorkoutPlanItemEntity)
+
+    @Query("DELETE FROM workout_plan_items WHERE id = :id")
+    suspend fun deletePlan(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPlanAll(items: List<WorkoutPlanItemEntity>)
+
+    @Query("DELETE FROM workout_plan_items")
+    suspend fun clearPlan()
+
     @Query(
         "SELECT * FROM item_goals WHERE itemId = :itemId AND year <= :year " +
             "ORDER BY year DESC LIMIT 1",
@@ -96,9 +123,19 @@ interface EntryDao {
     @Query("DELETE FROM entries WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("SELECT * FROM entries WHERE itemId = :itemId ORDER BY performedAt DESC, id DESC LIMIT :limit")
+    suspend fun recentEntries(itemId: Long, limit: Int): List<EntryEntity>
+
+    @Query(
+        "SELECT weightKg FROM entries WHERE itemId = :itemId AND weightKg IS NOT NULL " +
+            "GROUP BY weightKg ORDER BY MAX(performedAt) DESC LIMIT 12",
+    )
+    suspend fun recentWeights(itemId: Long): List<Double>
+
     @Query(
         "SELECT i.name AS itemName, e.amount AS amount, " +
-            "e.performedAt AS performedAt, e.epochDay AS epochDay " +
+            "e.performedAt AS performedAt, e.epochDay AS epochDay, " +
+            "e.equipment AS equipment, e.weightKg AS weightKg " +
             "FROM entries e JOIN tracker_items i ON i.id = e.itemId ORDER BY e.performedAt",
     )
     fun observeExportRows(): Flow<List<ExportRowEntity>>

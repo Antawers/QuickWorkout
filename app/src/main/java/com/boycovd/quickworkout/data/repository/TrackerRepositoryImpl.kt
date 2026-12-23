@@ -9,6 +9,7 @@ import com.boycovd.quickworkout.core.model.GoalPeriod
 import com.boycovd.quickworkout.core.model.TrackerEntry
 import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.core.model.TrackerSnapshot
+import com.boycovd.quickworkout.core.model.WorkoutPlanItem
 import com.boycovd.quickworkout.data.db.AppDatabase
 import com.boycovd.quickworkout.data.db.ItemGoalEntity
 import com.boycovd.quickworkout.data.db.Mappers
@@ -59,9 +60,12 @@ class TrackerRepositoryImpl(
     override suspend fun setArchived(id: Long, archived: Boolean) = trackerDao.setArchived(id, archived)
 
     override suspend fun delete(id: Long) {
-        trackerDao.deleteEntriesOfItem(id)
-        trackerDao.deleteGoalsOfItem(id)
-        trackerDao.delete(id)
+        database.withTransaction {
+            trackerDao.deleteEntriesOfItem(id)
+            trackerDao.deleteGoalsOfItem(id)
+            trackerDao.deletePlanOfItem(id)
+            trackerDao.delete(id)
+        }
     }
 
     override suspend fun setGoal(itemId: Long, year: Int, goal: Goal) {
@@ -96,6 +100,63 @@ class TrackerRepositoryImpl(
     override fun observeExportRows(): Flow<List<ExportRow>> =
         entryDao.observeExportRows().map { list -> list.map(Mappers::exportRow) }
 
+    override suspend fun recentEntries(itemId: Long, limit: Int): List<TrackerEntry> =
+        entryDao.recentEntries(itemId, limit).map(Mappers::entry)
+
+    override suspend fun recentWeights(itemId: Long): List<Double> =
+        entryDao.recentWeights(itemId).mapNotNull(Mappers::weight)
+
+    override fun observeWorkoutPlan(): Flow<List<WorkoutPlanItem>> =
+        trackerDao.observePlan().map { list -> list.map(Mappers::planItem) }
+
+    override suspend fun workoutPlan(): List<WorkoutPlanItem> =
+        trackerDao.allPlan().map(Mappers::planItem)
+
+    override suspend fun savePlanItem(planItem: WorkoutPlanItem): Long {
+        val normalized = planItem.copy(
+            sets = planItem.sets.coerceAtLeast(1),
+            target = planItem.target.coerceAtLeast(1),
+        )
+        return database.withTransaction {
+            if (normalized.id == 0L) {
+                val existing = trackerDao.allPlan().firstOrNull { it.itemId == normalized.itemId }
+                if (existing != null) {
+                    trackerDao.updatePlan(
+                        Mappers.planItemEntity(
+                            normalized.copy(id = existing.id, sortOrder = existing.sortOrder),
+                        ),
+                    )
+                    existing.id
+                } else {
+                    val order = trackerDao.nextPlanSortOrder() + 1
+                    trackerDao.insertPlan(
+                        Mappers.planItemEntity(normalized.copy(id = 0L, sortOrder = order)),
+                    )
+                }
+            } else {
+                trackerDao.updatePlan(Mappers.planItemEntity(normalized))
+                normalized.id
+            }
+        }
+    }
+
+    override suspend fun deletePlanItem(id: Long) = trackerDao.deletePlan(id)
+
+    override suspend fun movePlanItem(id: Long, direction: Int) {
+        if (direction == 0) return
+        database.withTransaction {
+            val current = trackerDao.allPlan().toMutableList()
+            val index = current.indexOfFirst { it.id == id }
+            val target = index + direction
+            if (index !in current.indices || target !in current.indices) return@withTransaction
+            val moved = current.removeAt(index)
+            current.add(target, moved)
+            current.forEachIndexed { order, entity ->
+                trackerDao.updatePlan(entity.copy(sortOrder = order))
+            }
+        }
+    }
+
     suspend fun allItems(): List<TrackerItem> = observeItems(includeArchived = true).first()
 
     override suspend fun snapshot(): TrackerSnapshot = database.withTransaction {
@@ -103,15 +164,23 @@ class TrackerRepositoryImpl(
             items = trackerDao.allItems().map(Mappers::backupItem),
             goals = trackerDao.allGoals().map(Mappers::backupGoal),
             entries = entryDao.allEntries().map(Mappers::backupEntry),
+            plan = trackerDao.allPlan().map(Mappers::planItem),
         )
     }
 
     override suspend fun restore(snapshot: TrackerSnapshot) = database.withTransaction {
         entryDao.clear()
         trackerDao.clearGoals()
+        trackerDao.clearPlan()
         trackerDao.clearItems()
         trackerDao.insertAll(snapshot.items.map(Mappers::backupItemEntity))
         trackerDao.insertGoals(snapshot.goals.map(Mappers::backupGoalEntity))
         entryDao.insertAll(snapshot.entries.map(Mappers::backupEntryEntity))
+        val itemIds = snapshot.items.map { it.id }.toSet()
+        trackerDao.insertPlanAll(
+            snapshot.plan
+                .filter { it.itemId in itemIds }
+                .map(Mappers::planItemEntity),
+        )
     }
 }

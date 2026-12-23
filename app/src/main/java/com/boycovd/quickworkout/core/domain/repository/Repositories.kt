@@ -9,6 +9,7 @@ import com.boycovd.quickworkout.core.model.TrackerEntry
 import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.core.model.TrackerSnapshot
 import com.boycovd.quickworkout.core.model.WeightEntry
+import com.boycovd.quickworkout.core.model.WorkoutPlanItem
 import kotlinx.coroutines.flow.Flow
 
 interface TrackerRepository {
@@ -28,6 +29,13 @@ interface TrackerRepository {
     suspend fun updateEntry(entry: TrackerEntry)
     suspend fun deleteEntry(id: Long)
     fun observeExportRows(): Flow<List<ExportRow>>
+    suspend fun recentEntries(itemId: Long, limit: Int = 8): List<TrackerEntry>
+    suspend fun recentWeights(itemId: Long): List<Double>
+    fun observeWorkoutPlan(): Flow<List<WorkoutPlanItem>>
+    suspend fun workoutPlan(): List<WorkoutPlanItem>
+    suspend fun savePlanItem(planItem: WorkoutPlanItem): Long
+    suspend fun deletePlanItem(id: Long)
+    suspend fun movePlanItem(id: Long, direction: Int)
     suspend fun snapshot(): TrackerSnapshot
     suspend fun restore(snapshot: TrackerSnapshot)
 }

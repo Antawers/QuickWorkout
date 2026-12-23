@@ -8,8 +8,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [TrackerItemEntity::class, ItemGoalEntity::class, EntryEntity::class, WeightEntryEntity::class],
-    version = 2,
+    entities = [
+        TrackerItemEntity::class,
+        ItemGoalEntity::class,
+        EntryEntity::class,
+        WeightEntryEntity::class,
+        WorkoutPlanItemEntity::class,
+    ],
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +40,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `tracker_items` ADD COLUMN `equipment` TEXT NOT NULL DEFAULT 'NONE'",
+                )
+                db.execSQL("ALTER TABLE `tracker_items` ADD COLUMN `defaultWeightKg` REAL")
+                db.execSQL(
+                    "ALTER TABLE `entries` ADD COLUMN `equipment` TEXT NOT NULL DEFAULT 'NONE'",
+                )
+                db.execSQL("ALTER TABLE `entries` ADD COLUMN `weightKg` REAL")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `workout_plan_items` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`itemId` INTEGER NOT NULL, " +
+                        "`sets` INTEGER NOT NULL, " +
+                        "`target` INTEGER NOT NULL, " +
+                        "`sortOrder` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_workout_plan_items_itemId` " +
+                        "ON `workout_plan_items` (`itemId`)",
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -42,7 +73,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "quickworkout.db",
-            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }

@@ -61,6 +61,14 @@ data class AppSettings(
     /** Short "saved"/"deleted" messages. Off by default to keep the screen quiet. */
     val infoMessagesEnabled: Boolean = false,
     val darkTheme: Boolean = true,
+    /** Opt-in "Тренировка" tab with a single "Моя тренировка" plan. */
+    val workoutModeEnabled: Boolean = false,
+    /** Shared rest between sets in seconds. Stored per field to allow per-exercise overrides later. */
+    val workoutRestSeconds: Int = 60,
+    /** Continuous hands-free listening for "готово [число]" during an exercise. */
+    val workoutVoiceEnabled: Boolean = true,
+    val workoutSoundEnabled: Boolean = true,
+    val workoutVibrationEnabled: Boolean = true,
 ) {
     val effectiveFlags: DisplayFlags
         get() = customFlags ?: when (displayMode) {

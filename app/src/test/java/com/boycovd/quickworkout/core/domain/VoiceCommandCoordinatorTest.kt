@@ -9,6 +9,7 @@ import com.boycovd.quickworkout.core.model.Goal
 import com.boycovd.quickworkout.core.model.TrackerEntry
 import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.core.model.TrackerSnapshot
+import com.boycovd.quickworkout.core.model.WorkoutPlanItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -93,6 +94,14 @@ class VoiceCommandCoordinatorTest {
         override suspend fun updateEntry(entry: TrackerEntry) = Unit
         override suspend fun deleteEntry(id: Long) { entries.removeAll { it.id == id } }
         override fun observeExportRows(): Flow<List<ExportRow>> = flowOf(emptyList())
+        override suspend fun recentEntries(itemId: Long, limit: Int): List<TrackerEntry> =
+            entries.filter { it.itemId == itemId }.sortedByDescending { it.performedAt }.take(limit)
+        override suspend fun recentWeights(itemId: Long): List<Double> = emptyList()
+        override fun observeWorkoutPlan(): Flow<List<WorkoutPlanItem>> = flowOf(emptyList())
+        override suspend fun workoutPlan(): List<WorkoutPlanItem> = emptyList()
+        override suspend fun savePlanItem(planItem: WorkoutPlanItem): Long = 0L
+        override suspend fun deletePlanItem(id: Long) = Unit
+        override suspend fun movePlanItem(id: Long, direction: Int) = Unit
         override suspend fun snapshot(): TrackerSnapshot = TrackerSnapshot(
             items = items.map {
                 com.boycovd.quickworkout.core.model.BackupItem(

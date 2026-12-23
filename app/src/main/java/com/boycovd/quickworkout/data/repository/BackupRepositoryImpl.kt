@@ -13,11 +13,14 @@ import com.boycovd.quickworkout.core.model.BackupItem
 import com.boycovd.quickworkout.core.model.BackupRestoreResult
 import com.boycovd.quickworkout.core.model.DisplayFlags
 import com.boycovd.quickworkout.core.model.DisplayMode
+import com.boycovd.quickworkout.core.model.Equipment
 import com.boycovd.quickworkout.core.model.GoalPeriod
 import com.boycovd.quickworkout.core.model.MeasurementType
 import com.boycovd.quickworkout.core.model.TrackerKind
 import com.boycovd.quickworkout.core.model.TrackerSnapshot
 import com.boycovd.quickworkout.core.model.WeightEntry
+import com.boycovd.quickworkout.core.model.WorkoutPlanItem
+import com.boycovd.quickworkout.core.model.formatWeightKg
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
@@ -38,12 +41,22 @@ class BackupRepositoryImpl(
         val rows = repository.observeExportRows().first()
         writeText(uri) { output ->
             output.writer(Charsets.UTF_8).use { writer ->
-                writer.write("exercise;amount;datetime;day\n")
+                writer.write("exercise;amount;datetime;day;equipment;weightKg\n")
                 rows.forEach { row ->
                     val time = formatter.format(Instant.ofEpochMilli(row.performedAt))
+                    val equipment = if (row.equipment == Equipment.NONE) "" else row.equipment.title
+                    val weight = row.weightKg?.takeIf { row.equipment != Equipment.NONE }
+                        ?.let(::formatWeightKg)
+                        .orEmpty()
                     writer.write(
-                        listOf(row.itemName, row.amount.toString(), time, row.epochDay.toString())
-                            .joinToString(";") { escape(it) } + "\n",
+                        listOf(
+                            row.itemName,
+                            row.amount.toString(),
+                            time,
+                            row.epochDay.toString(),
+                            equipment,
+                            weight,
+                        ).joinToString(";") { escape(it) } + "\n",
                     )
                 }
             }
@@ -63,6 +76,7 @@ class BackupRepositoryImpl(
             put("goals", jsonArray(snapshot.goals.map(::goalJson)))
             put("entries", jsonArray(snapshot.entries.map(::entryJson)))
             put("weights", jsonArray(weights.map(::weightJson)))
+            put("workoutPlan", jsonArray(snapshot.plan.map(::planJson)))
         }
         writeText(uri) { it.writer(Charsets.UTF_8).use { writer -> writer.write(root.toString(2)) } }
     }
@@ -84,11 +98,12 @@ class BackupRepositoryImpl(
         val goals = parseGoals(root.optJSONArray("goals"), itemIds)
         val entries = parseEntries(root.optJSONArray("entries"), itemIds)
         val weights = parseWeights(root.optJSONArray("weights"))
+        val plan = parsePlan(root.optJSONArray("workoutPlan"), itemIds)
 
-        repository.restore(TrackerSnapshot(items, goals, entries))
+        repository.restore(TrackerSnapshot(items, goals, entries, plan))
         weightRepository.replaceAll(weights)
         settingsRepository.replace(settings)
-        BackupRestoreResult(items.size, goals.size, entries.size)
+        BackupRestoreResult(items.size, goals.size, entries.size, plan.size)
     }
 
     private fun writeText(uri: Uri, block: (java.io.OutputStream) -> Unit) {
@@ -122,6 +137,22 @@ class BackupRepositoryImpl(
     private fun nullableInt(json: JSONObject, key: String): Int? =
         if (!json.has(key) || json.isNull(key)) null else json.optInt(key)
 
+    private fun putNullableDouble(json: JSONObject, key: String, value: Double?) {
+        if (value == null) json.put(key, JSONObject.NULL) else json.put(key, value)
+    }
+
+    private fun nullableDouble(json: JSONObject, key: String): Double? {
+        if (!json.has(key) || json.isNull(key)) return null
+        val value = json.optDouble(key, Double.NaN)
+        return value.takeIf { it.isFinite() && it > 0.0 }
+    }
+
+    private fun equipment(raw: String?): Equipment =
+        runCatching { Equipment.valueOf(raw.orEmpty()) }.getOrDefault(Equipment.NONE)
+
+    private fun weightFor(equipment: Equipment, weightKg: Double?): Double? =
+        weightKg?.takeIf { equipment != Equipment.NONE && it.isFinite() && it > 0.0 }
+
     private fun settingsJson(settings: AppSettings): JSONObject = JSONObject().apply {
         put("displayMode", settings.displayMode.name)
         put("displayFlags", flagsJson(settings.displayFlags))
@@ -136,6 +167,11 @@ class BackupRepositoryImpl(
         put("haptics", settings.hapticsEnabled)
         put("infoMessages", settings.infoMessagesEnabled)
         put("darkTheme", settings.darkTheme)
+        put("workoutModeEnabled", settings.workoutModeEnabled)
+        put("workoutRestSeconds", settings.workoutRestSeconds)
+        put("workoutVoiceEnabled", settings.workoutVoiceEnabled)
+        put("workoutSoundEnabled", settings.workoutSoundEnabled)
+        put("workoutVibrationEnabled", settings.workoutVibrationEnabled)
     }
 
     private fun flagsJson(flags: DisplayFlags): JSONObject = JSONObject().apply {
@@ -162,6 +198,8 @@ class BackupRepositoryImpl(
         put("sortOrder", item.sortOrder)
         putNullableLong(this, "accentColor", item.accentColor)
         put("createdAt", item.createdAt)
+        put("equipment", item.equipment.name)
+        putNullableDouble(this, "defaultWeightKg", item.defaultWeightKg)
     }
 
     private fun goalJson(goal: BackupGoal): JSONObject = JSONObject().apply {
@@ -177,6 +215,8 @@ class BackupRepositoryImpl(
         put("amount", entry.amount)
         put("performedAt", entry.performedAt)
         put("epochDay", entry.epochDay)
+        put("equipment", entry.equipment.name)
+        putNullableDouble(this, "weightKg", entry.weightKg)
     }
 
     private fun weightJson(weight: WeightEntry): JSONObject = JSONObject().apply {
@@ -184,6 +224,14 @@ class BackupRepositoryImpl(
         put("epochDay", weight.epochDay)
         put("weightKg", weight.weightKg)
         put("recordedAt", weight.recordedAt)
+    }
+
+    private fun planJson(plan: WorkoutPlanItem): JSONObject = JSONObject().apply {
+        put("id", plan.id)
+        put("itemId", plan.itemId)
+        put("sets", plan.sets)
+        put("target", plan.target)
+        put("sortOrder", plan.sortOrder)
     }
 
     private fun parseSettings(json: JSONObject?): AppSettings {
@@ -204,6 +252,11 @@ class BackupRepositoryImpl(
             hapticsEnabled = json.optBoolean("haptics", true),
             infoMessagesEnabled = json.optBoolean("infoMessages", false),
             darkTheme = json.optBoolean("darkTheme", true),
+            workoutModeEnabled = json.optBoolean("workoutModeEnabled", false),
+            workoutRestSeconds = json.optInt("workoutRestSeconds", 60).coerceIn(5, 600),
+            workoutVoiceEnabled = json.optBoolean("workoutVoiceEnabled", true),
+            workoutSoundEnabled = json.optBoolean("workoutSoundEnabled", true),
+            workoutVibrationEnabled = json.optBoolean("workoutVibrationEnabled", true),
         )
     }
 
@@ -234,6 +287,7 @@ class BackupRepositoryImpl(
                 .getOrDefault(MeasurementType.COUNT)
             val unit = json.optString("unitLabel").takeIf { it.isNotBlank() }
                 ?: measurement.defaultUnit
+            val equipment = equipment(json.optString("equipment"))
             BackupItem(
                 id = id,
                 name = name,
@@ -246,6 +300,8 @@ class BackupRepositoryImpl(
                 sortOrder = json.optInt("sortOrder", 0),
                 accentColor = nullableLong(json, "accentColor"),
                 createdAt = json.optLong("createdAt", 0L),
+                equipment = equipment,
+                defaultWeightKg = weightFor(equipment, nullableDouble(json, "defaultWeightKg")),
             )
         }
     }
@@ -278,14 +334,38 @@ class BackupRepositoryImpl(
             if (id < 0 || itemId !in itemIds || performedAt < 0 || epochDay == Int.MIN_VALUE) {
                 return@mapNotNull null
             }
+            val equipment = equipment(json.optString("equipment"))
             BackupEntry(
                 id = id,
                 itemId = itemId,
                 amount = json.optInt("amount", 0),
                 performedAt = performedAt,
                 epochDay = epochDay,
+                equipment = equipment,
+                weightKg = weightFor(equipment, nullableDouble(json, "weightKg")),
             )
         }
+    }
+
+    private fun parsePlan(array: JSONArray?, itemIds: Set<Long>): List<WorkoutPlanItem> {
+        if (array == null) return emptyList()
+        val seenItems = mutableSetOf<Long>()
+        return (0 until array.length()).mapNotNull { index ->
+            val json = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = json.optLong("id", -1L)
+            val itemId = json.optLong("itemId", -1L)
+            val sets = json.optInt("sets", 0)
+            val target = json.optInt("target", 0)
+            if (id < 0 || itemId !in itemIds || sets <= 0 || target <= 0) return@mapNotNull null
+            if (!seenItems.add(itemId)) return@mapNotNull null
+            WorkoutPlanItem(
+                id = id,
+                itemId = itemId,
+                sets = sets,
+                target = target,
+                sortOrder = json.optInt("sortOrder", index),
+            )
+        }.sortedWith(compareBy<WorkoutPlanItem> { it.sortOrder }.thenBy { it.id })
     }
 
     private fun parseWeights(array: JSONArray?): List<WeightEntry> {
@@ -309,6 +389,6 @@ class BackupRepositoryImpl(
 
     private companion object {
         const val FORMAT = "quickworkout-backup"
-        const val VERSION = 1
+        const val VERSION = 2
     }
 }

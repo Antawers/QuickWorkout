@@ -17,6 +17,8 @@ data class TrackerItemEntity(
     val sortOrder: Int = 0,
     val accentColor: Long? = null,
     val createdAt: Long = 0L,
+    val equipment: String = "NONE",
+    val defaultWeightKg: Double? = null,
 )
 
 @Entity(tableName = "item_goals", primaryKeys = ["itemId", "year"])
@@ -37,6 +39,20 @@ data class EntryEntity(
     val amount: Int,
     val performedAt: Long,
     val epochDay: Int,
+    val equipment: String = "NONE",
+    val weightKg: Double? = null,
+)
+
+@Entity(
+    tableName = "workout_plan_items",
+    indices = [Index(value = ["itemId"], unique = true)],
+)
+data class WorkoutPlanItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val itemId: Long,
+    val sets: Int,
+    val target: Int,
+    val sortOrder: Int,
 )
 
 @Entity(
@@ -55,4 +71,6 @@ data class ExportRowEntity(
     val amount: Int,
     val performedAt: Long,
     val epochDay: Int,
+    val equipment: String = "NONE",
+    val weightKg: Double? = null,
 )
