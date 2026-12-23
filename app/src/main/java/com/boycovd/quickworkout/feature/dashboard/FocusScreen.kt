@@ -1,7 +1,7 @@
 package com.boycovd.quickworkout.feature.dashboard
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +38,9 @@ import com.boycovd.quickworkout.ui.theme.MutedText
 import com.boycovd.quickworkout.ui.theme.NeonCyan
 import com.boycovd.quickworkout.ui.theme.NeonMint
 import com.boycovd.quickworkout.ui.theme.SurfaceElevated
+import com.boycovd.quickworkout.ui.util.hapticClick
+import com.boycovd.quickworkout.ui.util.hapticClickable
+import com.boycovd.quickworkout.ui.util.pressFeedback
 
 @Composable
 fun FocusScreen(
@@ -71,7 +74,7 @@ fun FocusScreen(
                 Spacer(Modifier.height(8.dp))
                 Text("Добавьте упражнение или привычку в настройках", color = MutedText)
                 Spacer(Modifier.height(16.dp))
-                TextButton(onClick = onSettings) { Text("Открыть настройки") }
+                TextButton(onClick = hapticClick { onSettings() }) { Text("Открыть настройки") }
             }
         } else {
             val item = entry.item
@@ -96,15 +99,17 @@ fun FocusScreen(
                 Text("сегодня", color = MutedText)
                 Spacer(Modifier.height(40.dp))
 
+                val interactionSource = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(220.dp)
+                        .pressFeedback(interactionSource)
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(listOf(SurfaceElevated, MaterialTheme.colorScheme.surface)),
                         )
-                        .clickable { onQuickAdd(item.id) },
+                        .hapticClickable(interactionSource = interactionSource) { onQuickAdd(item.id) },
                 ) {
                     ParticleBurst(burstTrigger, Modifier.matchParentSize())
                     val label = when {
@@ -117,8 +122,8 @@ fun FocusScreen(
 
                 Spacer(Modifier.height(16.dp))
                 if (item.measurement != MeasurementType.CHECK) {
-                    TextButton(onClick = onOpenInput) { Text("Ввести число") }
-                    TextButton(onClick = voice.launch, enabled = voice.available) {
+                    TextButton(onClick = hapticClick { onOpenInput() }) { Text("Ввести число") }
+                    TextButton(onClick = hapticClick { voice.launch() }, enabled = voice.available) {
                         Text(
                             if (voice.available) "Голосовой ввод" else "Голосовой ввод недоступен",
                             color = if (voice.available) NeonCyan else MutedText,
@@ -135,7 +140,7 @@ fun FocusScreen(
             }
         }
 
-        IconButton(onClick = onSettings, modifier = Modifier.align(Alignment.TopEnd)) {
+        IconButton(onClick = hapticClick { onSettings() }, modifier = Modifier.align(Alignment.TopEnd)) {
             Icon(Icons.Filled.Settings, contentDescription = "Настройки")
         }
     }

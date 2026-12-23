@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.boycovd.quickworkout.core.model.StatPoint
 import com.boycovd.quickworkout.ui.theme.NeonCyan
 import com.boycovd.quickworkout.ui.theme.NeonMint
+import com.boycovd.quickworkout.ui.util.LocalHaptics
 import kotlin.math.roundToInt
 
 private val ValueTextStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -42,12 +43,14 @@ fun BarChart(
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     val axisStyle = MaterialTheme.typography.bodySmall
     val currentOnClick by rememberUpdatedState(onPointClick)
+    val currentHaptics by rememberUpdatedState(LocalHaptics.current)
     val tapModifier = if (onPointClick != null) {
         Modifier.pointerInput(points) {
             detectTapGestures { offset ->
                 if (points.isNotEmpty() && size.width > 0) {
                     val slot = size.width.toFloat() / points.size
                     val index = (offset.x / slot).toInt().coerceIn(0, points.lastIndex)
+                    currentHaptics.tap()
                     currentOnClick?.invoke(index)
                 }
             }
@@ -128,6 +131,7 @@ fun PointChart(
     val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
     val axisStyle = MaterialTheme.typography.bodySmall
     val currentOnClick by rememberUpdatedState(onPointClick)
+    val currentHaptics by rememberUpdatedState(LocalHaptics.current)
     val tapModifier = if (onPointClick != null) {
         Modifier.pointerInput(points) {
             detectTapGestures { offset ->
@@ -140,6 +144,7 @@ fun PointChart(
                     } else {
                         ((offset.x - inset) / step).roundToInt().coerceIn(0, points.lastIndex)
                     }
+                    currentHaptics.tap()
                     currentOnClick?.invoke(index)
                 }
             }

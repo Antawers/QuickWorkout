@@ -12,15 +12,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,8 +46,11 @@ import com.boycovd.quickworkout.feature.stats.StatsViewModel
 import com.boycovd.quickworkout.feature.voice.VoicePermissions
 import com.boycovd.quickworkout.feature.weight.WeightScreen
 import com.boycovd.quickworkout.feature.weight.WeightViewModel
+import com.boycovd.quickworkout.ui.components.AppSnackbarHost
 import com.boycovd.quickworkout.ui.theme.QuickWorkoutTheme
-import com.boycovd.quickworkout.ui.util.tap
+import com.boycovd.quickworkout.ui.util.AndroidHaptics
+import com.boycovd.quickworkout.ui.util.LocalHaptics
+import com.boycovd.quickworkout.ui.util.showBriefSnackbar
 import kotlinx.coroutines.flow.first
 
 private object Routes {
@@ -62,6 +67,11 @@ fun AppRoot(container: AppContainer) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var voiceBurst by remember { mutableLongStateOf(0L) }
+    var settingsResetSignal by remember { mutableIntStateOf(0) }
+    val haptics = remember(context, settings.hapticsEnabled) {
+        AndroidHaptics(context, settings.hapticsEnabled)
+    }
+    val currentHaptics by rememberUpdatedState(haptics)
 
     LaunchedEffect(settings.handsFreeVoice) {
         if (settings.handsFreeVoice && VoicePermissions.canRunHandsFree(context)) {
@@ -78,18 +88,19 @@ fun AppRoot(container: AppContainer) {
         container.voiceCoordinator.events.collect { feedback ->
             val current = container.settingsRepository.observe().first()
             if (!feedback.isError) {
-                tap(context, current.hapticsEnabled)
+                currentHaptics.tap()
                 if (current.animationsEnabled) voiceBurst++
             }
             val action = if (feedback.canUndo) "Отменить" else null
-            val result = snackbarHostState.showSnackbar(feedback.message, actionLabel = action)
+            val result = snackbarHostState.showBriefSnackbar(feedback.message, actionLabel = action)
             if (result == SnackbarResult.ActionPerformed) {
                 container.undoManager.undo()
-                snackbarHostState.showSnackbar("Отменено")
+                snackbarHostState.showBriefSnackbar("Отменено")
             }
         }
     }
 
+    CompositionLocalProvider(LocalHaptics provides haptics) {
     QuickWorkoutTheme(
         darkTheme = settings.darkTheme,
         glassDesign = settings.glassDesign,
@@ -121,20 +132,26 @@ fun AppRoot(container: AppContainer) {
         }
 
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = { AppSnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (settings.displayMode != DisplayMode.FOCUS) {
                     NavigationBar {
                         NavigationBarItem(
                             selected = currentRoute == Routes.DASHBOARD,
-                            onClick = { navigateTopLevel(Routes.DASHBOARD) },
+                            onClick = {
+                                haptics.tap()
+                                navigateTopLevel(Routes.DASHBOARD)
+                            },
                             icon = { Icon(Icons.Filled.Home, contentDescription = "Сегодня") },
                             label = { Text("Сегодня") },
                         )
                         if (settings.effectiveFlags.showStatsTab) {
                             NavigationBarItem(
                                 selected = currentRoute == Routes.STATS,
-                                onClick = { navigateTopLevel(Routes.STATS) },
+                                onClick = {
+                                    haptics.tap()
+                                    navigateTopLevel(Routes.STATS)
+                                },
                                 icon = { Icon(Icons.Filled.DateRange, contentDescription = "Статистика") },
                                 label = { Text("Статистика") },
                             )
@@ -142,14 +159,21 @@ fun AppRoot(container: AppContainer) {
                         if (settings.effectiveFlags.showWeightTab) {
                             NavigationBarItem(
                                 selected = currentRoute == Routes.WEIGHT,
-                                onClick = { navigateTopLevel(Routes.WEIGHT) },
+                                onClick = {
+                                    haptics.tap()
+                                    navigateTopLevel(Routes.WEIGHT)
+                                },
                                 icon = { Icon(Icons.Filled.Favorite, contentDescription = "Вес") },
                                 label = { Text("Вес") },
                             )
                         }
                         NavigationBarItem(
                             selected = currentRoute == Routes.SETTINGS,
-                            onClick = { navigateTopLevel(Routes.SETTINGS) },
+                            onClick = {
+                                haptics.tap()
+                                settingsResetSignal++
+                                navigateTopLevel(Routes.SETTINGS)
+                            },
                             icon = { Icon(Icons.Filled.Settings, contentDescription = "Настройки") },
                             label = { Text("Настройки") },
                         )
@@ -178,10 +202,15 @@ fun AppRoot(container: AppContainer) {
                     }
                     composable(Routes.SETTINGS) {
                         val vm: SettingsViewModel = viewModel(factory = factory)
-                        SettingsScreen(vm, onOpenFocus = { openFocus() })
+                        SettingsScreen(
+                            vm,
+                            onOpenFocus = { openFocus() },
+                            resetSignal = settingsResetSignal,
+                        )
                     }
                 }
             }
         }
+    }
     }
 }

@@ -33,6 +33,8 @@ import com.boycovd.quickworkout.core.domain.VoiceCommand
 import com.boycovd.quickworkout.core.domain.VoiceNumberParser
 import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.ui.theme.SurfaceDark
+import com.boycovd.quickworkout.ui.util.LocalHaptics
+import com.boycovd.quickworkout.ui.util.hapticClick
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,6 +49,12 @@ fun InputSheet(
     var voiceError by rememberSaveable(item.id) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val haptics = LocalHaptics.current
+
+    fun submit(amount: Int) {
+        haptics.tap()
+        onSave(amount)
+    }
 
     fun processValue(value: String) {
         if (voiceCommand.isNotBlank() && VoiceCommand.matches(value, voiceCommand)) {
@@ -54,7 +62,7 @@ fun InputSheet(
             val amount = VoiceNumberParser.parse(cleaned)
                 ?: cleaned.filter { it.isDigit() }.toIntOrNull()
             if (amount != null && amount > 0) {
-                onSave(amount)
+                submit(amount)
                 voiceError = false
             } else {
                 text = ""
@@ -97,13 +105,13 @@ fun InputSheet(
                     imeAction = ImeAction.Done,
                 ),
                 keyboardActions = KeyboardActions(
-                    onDone = { text.toIntOrNull()?.takeIf { it > 0 }?.let(onSave) },
+                    onDone = { text.toIntOrNull()?.takeIf { it > 0 }?.let(::submit) },
                 ),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             )
             Spacer(Modifier.height(8.dp))
             Button(
-                onClick = voice.launch,
+                onClick = hapticClick { voice.launch() },
                 enabled = voice.available,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -127,7 +135,7 @@ fun InputSheet(
             }
             Spacer(Modifier.height(12.dp))
             Button(
-                onClick = { text.toIntOrNull()?.takeIf { it > 0 }?.let(onSave) },
+                onClick = { text.toIntOrNull()?.takeIf { it > 0 }?.let(::submit) },
                 enabled = text.toIntOrNull()?.let { it > 0 } ?: false,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
             ) {

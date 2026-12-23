@@ -2,9 +2,10 @@ package com.boycovd.quickworkout.feature.settings
 
 import android.Manifest
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,7 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -46,12 +46,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boycovd.quickworkout.core.model.DisplayMode
 import com.boycovd.quickworkout.core.model.MeasurementType
 import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.feature.voice.VoicePermissions
+import com.boycovd.quickworkout.ui.components.AppSnackbarHost
+import com.boycovd.quickworkout.ui.util.hapticClick
+import com.boycovd.quickworkout.ui.util.hapticClickable
+import com.boycovd.quickworkout.ui.util.hapticToggleable
+import com.boycovd.quickworkout.ui.util.pressFeedback
+import com.boycovd.quickworkout.ui.util.showBriefSnackbar
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -68,6 +75,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onOpenFocus: () -> Unit,
     modifier: Modifier = Modifier,
+    resetSignal: Int = 0,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -79,12 +87,16 @@ fun SettingsScreen(
         if (grants[Manifest.permission.RECORD_AUDIO] == true) {
             viewModel.updateSettings { it.copy(handsFreeVoice = true) }
         } else {
-            scope.launch { snackbarHostState.showSnackbar("Нужен доступ к микрофону для триггера") }
+            scope.launch {
+                snackbarHostState.showBriefSnackbar("Нужен доступ к микрофону для триггера")
+            }
         }
     }
     var category by remember { mutableStateOf<SettingsCategory?>(null) }
     val scrollState = rememberScrollState()
     LaunchedEffect(category) { scrollState.scrollTo(0) }
+    LaunchedEffect(resetSignal) { category = null }
+    BackHandler(enabled = category != null) { category = null }
 
     var editorOpen by remember { mutableStateOf(false) }
     var editorTarget by remember { mutableStateOf<TrackerItem?>(null) }
@@ -105,13 +117,13 @@ fun SettingsScreen(
     ) { uri -> if (uri != null) restoreUri = uri }
 
     LaunchedEffect(Unit) {
-        viewModel.events.collect { message -> snackbarHostState.showSnackbar(message) }
+        viewModel.events.collect { message -> snackbarHostState.showBriefSnackbar(message) }
     }
 
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { AppSnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             Modifier
@@ -131,11 +143,16 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(18.dp))
                 SettingsCategory.entries.forEach { entry ->
+                    val interactionSource = remember { MutableInteractionSource() }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 10.dp)
-                            .clickable { category = entry },
+                            .pressFeedback(interactionSource)
+                            .hapticClickable(
+                                interactionSource = interactionSource,
+                                role = Role.Button,
+                            ) { category = entry },
                         shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     ) {
@@ -166,7 +183,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                TextButton(onClick = { category = null }) { Text("← Категории") }
+                TextButton(onClick = hapticClick { category = null }) { Text("← Категории") }
                 Text(active.title, style = MaterialTheme.typography.headlineLarge)
                 Spacer(Modifier.height(18.dp))
 
@@ -178,7 +195,7 @@ fun SettingsScreen(
                             DisplayMode.entries.forEach { mode ->
                                 FilterChip(
                                     selected = state.settings.displayMode == mode,
-                                    onClick = { viewModel.setMode(mode) },
+                                    onClick = hapticClick { viewModel.setMode(mode) },
                                     label = {
                                         Text(
                                             when (mode) {
@@ -202,7 +219,7 @@ fun SettingsScreen(
                                 activeItems.forEach { item ->
                                     FilterChip(
                                         selected = item.id == state.settings.focusItemId,
-                                        onClick = {
+                                        onClick = hapticClick {
                                             viewModel.updateSettings { it.copy(focusItemId = item.id) }
                                             onOpenFocus()
                                         },
@@ -210,7 +227,10 @@ fun SettingsScreen(
                                     )
                                     Spacer(Modifier.height(6.dp))
                                 }
-                                Button(onClick = onOpenFocus, modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = hapticClick { onOpenFocus() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
                                     Text("Открыть фокус")
                                 }
                             }
@@ -267,7 +287,7 @@ fun SettingsScreen(
                                 viewModel.updateSettings { it.copy(handsFreeVoice = false) }
                             } else if (!VoicePermissions.recognizerAvailable(context)) {
                                 scope.launch {
-                                    snackbarHostState.showSnackbar("Системный распознаватель речи недоступен")
+                                    snackbarHostState.showBriefSnackbar("Системный распознаватель речи недоступен")
                                 }
                             } else if (VoicePermissions.microphoneGranted(context)) {
                                 viewModel.updateSettings { it.copy(handsFreeVoice = true) }
@@ -325,7 +345,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("Упражнения и привычки", style = MaterialTheme.typography.titleLarge)
-                            TextButton(onClick = {
+                            TextButton(onClick = hapticClick {
                                 editorTarget = null
                                 editorOpen = true
                             }) { Text("+ Добавить") }
@@ -356,21 +376,21 @@ fun SettingsScreen(
                                         Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     IconButton(
-                                        onClick = { viewModel.moveItem(item.id, -1) },
+                                        onClick = hapticClick { viewModel.moveItem(item.id, -1) },
                                         enabled = index > 0,
                                     ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Выше") }
                                     IconButton(
-                                        onClick = { viewModel.moveItem(item.id, 1) },
+                                        onClick = hapticClick { viewModel.moveItem(item.id, 1) },
                                         enabled = index < state.items.lastIndex,
                                     ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Ниже") }
-                                    IconButton(onClick = {
+                                    IconButton(onClick = hapticClick {
                                         editorTarget = item
                                         editorOpen = true
                                     }) { Icon(Icons.Filled.Edit, contentDescription = "Изменить") }
-                                    TextButton(onClick = { viewModel.setArchived(item.id, !item.archived) }) {
+                                    TextButton(onClick = hapticClick { viewModel.setArchived(item.id, !item.archived) }) {
                                         Text(if (item.archived) "Вернуть" else "В архив")
                                     }
-                                    IconButton(onClick = { deleteTarget = item.id }) {
+                                    IconButton(onClick = hapticClick { deleteTarget = item.id }) {
                                         Icon(Icons.Filled.Delete, contentDescription = "Удалить")
                                     }
                                 }
@@ -407,24 +427,24 @@ fun SettingsScreen(
                         Spacer(Modifier.height(18.dp))
                         SectionTitle("Бэкап и восстановление")
                         Button(
-                            onClick = {
+                            onClick = hapticClick {
                                 backupExportLauncher.launch("quickworkout-backup-${LocalDate.now()}.json")
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Экспорт бэкапа") }
                         Spacer(Modifier.height(8.dp))
                         Button(
-                            onClick = { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
+                            onClick = hapticClick { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Восстановить из файла") }
                         Spacer(Modifier.height(8.dp))
                         Button(
-                            onClick = { exportLauncher.launch("quickworkout.csv") },
+                            onClick = hapticClick { exportLauncher.launch("quickworkout.csv") },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Экспорт CSV") }
                         Spacer(Modifier.height(8.dp))
                         TextButton(
-                            onClick = { confirmClear = true },
+                            onClick = hapticClick { confirmClear = true },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Удалить все данные") }
                         Spacer(Modifier.height(12.dp))
@@ -456,12 +476,14 @@ fun SettingsScreen(
             title = { Text("Удалить навсегда?") },
             text = { Text("История этого элемента будет удалена без возможности восстановления.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(onClick = hapticClick {
                     viewModel.delete(id)
                     deleteTarget = null
                 }) { Text("Удалить") }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Отмена") } },
+            dismissButton = {
+                TextButton(onClick = hapticClick { deleteTarget = null }) { Text("Отмена") }
+            },
         )
     }
 
@@ -471,12 +493,14 @@ fun SettingsScreen(
             title = { Text("Очистить всё?") },
             text = { Text("Все упражнения, привычки и записи будут удалены.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(onClick = hapticClick {
                     viewModel.clearAll()
                     confirmClear = false
                 }) { Text("Удалить") }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } },
+            dismissButton = {
+                TextButton(onClick = hapticClick { confirmClear = false }) { Text("Отмена") }
+            },
         )
     }
 
@@ -491,12 +515,14 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(onClick = hapticClick {
                     viewModel.restoreBackup(uri)
                     restoreUri = null
                 }) { Text("Восстановить") }
             },
-            dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Отмена") } },
+            dismissButton = {
+                TextButton(onClick = hapticClick { restoreUri = null }) { Text("Отмена") }
+            },
         )
     }
 }
@@ -514,11 +540,14 @@ private fun SwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        Modifier
+            .fillMaxWidth()
+            .hapticToggleable(value = checked, onValueChange = onChange)
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(label, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

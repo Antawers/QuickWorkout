@@ -3,7 +3,6 @@ package com.boycovd.quickworkout.feature.stats
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +43,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,7 +53,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,9 +62,12 @@ import com.boycovd.quickworkout.core.model.CalendarDay
 import com.boycovd.quickworkout.core.model.StatChartPage
 import com.boycovd.quickworkout.core.model.StatsRange
 import com.boycovd.quickworkout.core.model.TrackerEntry
+import com.boycovd.quickworkout.ui.components.AppSnackbarHost
 import com.boycovd.quickworkout.ui.theme.NeonCyan
 import com.boycovd.quickworkout.ui.theme.SurfaceElevated
-import com.boycovd.quickworkout.ui.util.tap
+import com.boycovd.quickworkout.ui.util.hapticClick
+import com.boycovd.quickworkout.ui.util.hapticClickable
+import com.boycovd.quickworkout.ui.util.showBriefSnackbar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -110,10 +110,9 @@ fun StatsScreen(
         }
     }
     val canEdit = state.allowStatsEditing
-    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        viewModel.events.collect { message -> snackbarHostState.showSnackbar(message) }
+        viewModel.events.collect { message -> snackbarHostState.showBriefSnackbar(message) }
     }
 
     LaunchedEffect(canEdit) {
@@ -123,7 +122,7 @@ fun StatsScreen(
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { AppSnackbarHost(snackbarHostState) },
     ) { padding ->
         val scrollState = rememberScrollState()
         LaunchedEffect(selectedEpochDay) {
@@ -149,7 +148,10 @@ fun StatsScreen(
                 items(state.items, key = { it.id }) { item ->
                     FilterChip(
                         selected = item.id == state.selectedItemId,
-                        onClick = { viewModel.selectItem(item.id); selectedEpochDay = null },
+                        onClick = hapticClick {
+                            viewModel.selectItem(item.id)
+                            selectedEpochDay = null
+                        },
                         label = { Text(item.name) },
                     )
                 }
@@ -160,7 +162,10 @@ fun StatsScreen(
                 StatsRange.entries.forEach { range ->
                     FilterChip(
                         selected = range == state.range,
-                        onClick = { viewModel.selectRange(range); selectedEpochDay = null },
+                        onClick = hapticClick {
+                            viewModel.selectRange(range)
+                            selectedEpochDay = null
+                        },
                         label = {
                             Text(
                                 when (range) {
@@ -252,11 +257,8 @@ fun StatsScreen(
                                         Modifier
                                     },
                                 )
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                ) {
+                                .hapticClickable(interactionSource = interactionSource) {
                                     selectedEpochDay = day.epochDay
-                                    tap(context, state.settings.hapticsEnabled)
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -315,13 +317,13 @@ fun StatsScreen(
                                 )
                                 if (canEdit) {
                                     IconButton(
-                                        onClick = {
+                                        onClick = hapticClick {
                                             editTarget = EntryEditTarget(entry, day, data.item.id)
                                         },
                                     ) {
                                         Icon(Icons.Filled.Edit, contentDescription = "Изменить запись")
                                     }
-                                    IconButton(onClick = { viewModel.deleteEntry(entry.id) }) {
+                                    IconButton(onClick = hapticClick { viewModel.deleteEntry(entry.id) }) {
                                         Icon(Icons.Filled.Delete, contentDescription = "Удалить запись")
                                     }
                                 }
@@ -330,7 +332,9 @@ fun StatsScreen(
                         Spacer(Modifier.height(4.dp))
                         if (canEdit) {
                             TextButton(
-                                onClick = { editTarget = EntryEditTarget(null, day, data.item.id) },
+                                onClick = hapticClick {
+                                    editTarget = EntryEditTarget(null, day, data.item.id)
+                                },
                             ) {
                                 Text("Добавить запись за этот день")
                             }
@@ -499,16 +503,16 @@ private fun EntryEditDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(parsedAmount!!, parsedTime!!) },
+                onClick = hapticClick { onSave(parsedAmount!!, parsedTime!!) },
                 enabled = canSave,
             ) { Text("Сохранить") }
         },
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("Удалить") }
+                    TextButton(onClick = hapticClick { onDelete() }) { Text("Удалить") }
                 }
-                TextButton(onClick = onDismiss) { Text("Отмена") }
+                TextButton(onClick = hapticClick { onDismiss() }) { Text("Отмена") }
             }
         },
     )

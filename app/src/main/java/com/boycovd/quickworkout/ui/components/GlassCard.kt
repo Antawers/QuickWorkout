@@ -2,7 +2,7 @@ package com.boycovd.quickworkout.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -10,6 +10,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.boycovd.quickworkout.ui.theme.LocalGlassDesign
 import com.boycovd.quickworkout.ui.theme.NeonCyan
+import com.boycovd.quickworkout.ui.util.hapticClickable
+import com.boycovd.quickworkout.ui.util.pressFeedback
 
 /**
  * Card that switches into a layered, translucent "liquid glass" look when the
@@ -32,7 +35,14 @@ fun GlassCard(
     content: @Composable () -> Unit,
 ) {
     val glass = LocalGlassDesign.current
-    val clickable = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
+    val clickable = if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
+        modifier
+            .pressFeedback(interactionSource)
+            .hapticClickable(interactionSource = interactionSource, onClick = onClick)
+    } else {
+        modifier
+    }
 
     if (!glass) {
         Card(

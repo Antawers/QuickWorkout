@@ -31,6 +31,7 @@ import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.core.model.TrackerKind
 import com.boycovd.quickworkout.core.model.defaultQuickAdd
 import com.boycovd.quickworkout.ui.theme.SurfaceDark
+import com.boycovd.quickworkout.ui.util.hapticClick
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +92,7 @@ fun ItemEditorSheet(
                 TrackerKind.entries.forEach { value ->
                     FilterChip(
                         selected = kind == value,
-                        onClick = { kind = value },
+                        onClick = hapticClick { kind = value },
                         label = { Text(if (value == TrackerKind.EXERCISE) "Упражнение" else "Привычка") },
                     )
                 }
@@ -103,7 +104,7 @@ fun ItemEditorSheet(
                 MeasurementType.entries.forEach { value ->
                     FilterChip(
                         selected = measurement == value,
-                        onClick = { chooseMeasurement(value) },
+                        onClick = hapticClick { chooseMeasurement(value) },
                         label = {
                             Text(
                                 when (value) {
@@ -141,7 +142,7 @@ fun ItemEditorSheet(
                 GoalPeriod.entries.forEach { value ->
                     FilterChip(
                         selected = period == value,
-                        onClick = { period = value },
+                        onClick = hapticClick { period = value },
                         label = {
                             Text(
                                 when (value) {
@@ -169,9 +170,12 @@ fun ItemEditorSheet(
             val canSave = name.isNotBlank() &&
                 (period == GoalPeriod.NONE || (target.toIntOrNull() ?: 0) > 0)
             Row(modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Отмена") }
+                TextButton(
+                    onClick = hapticClick { onDismiss() },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Отмена") }
                 Button(
-                    onClick = {
+                    onClick = hapticClick {
                         onSave(
                             current.copy(
                                 name = name.trim(),

@@ -27,6 +27,7 @@ import com.boycovd.quickworkout.ui.components.NeonProgress
 import com.boycovd.quickworkout.ui.components.Odometer
 import com.boycovd.quickworkout.ui.theme.MutedText
 import com.boycovd.quickworkout.ui.theme.NeonCyan
+import com.boycovd.quickworkout.ui.util.hapticClick
 
 @Composable
 fun TrackerCard(
@@ -88,7 +89,7 @@ fun TrackerCard(
                 if (showQuickAdd) {
                     Spacer(Modifier.width(8.dp))
                     TextButton(
-                        onClick = onQuickAdd,
+                        onClick = hapticClick { onQuickAdd() },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         Text(

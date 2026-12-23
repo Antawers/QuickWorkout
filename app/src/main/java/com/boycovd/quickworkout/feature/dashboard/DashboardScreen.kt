@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boycovd.quickworkout.core.model.DisplayMode
@@ -37,7 +36,9 @@ import com.boycovd.quickworkout.core.model.MeasurementType
 import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.ui.components.MicIcon
 import com.boycovd.quickworkout.ui.components.ParticleBurst
-import com.boycovd.quickworkout.ui.util.tap
+import com.boycovd.quickworkout.ui.util.LocalHaptics
+import com.boycovd.quickworkout.ui.util.hapticClick
+import com.boycovd.quickworkout.ui.util.showBriefSnackbar
 
 @Composable
 fun DashboardScreen(
@@ -48,7 +49,7 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val haptics = LocalHaptics.current
     var sheetItem by remember { mutableStateOf<TrackerItem?>(null) }
     var burst by remember { mutableLongStateOf(0L) }
     val fullVoice = rememberVoiceInput { result ->
@@ -61,7 +62,10 @@ fun DashboardScreen(
                 is DashboardEvent.OpenInput -> sheetItem = event.item
                 is DashboardEvent.Message -> {
                     val action = if (event.canUndo) "Отменить" else null
-                    val result = snackbarHostState.showSnackbar(message = event.text, actionLabel = action)
+                    val result = snackbarHostState.showBriefSnackbar(
+                        message = event.text,
+                        actionLabel = action,
+                    )
                     if (result == SnackbarResult.ActionPerformed) viewModel.undo()
                 }
             }
@@ -82,13 +86,12 @@ fun DashboardScreen(
                 burstTrigger = burstTrigger,
                 animationsEnabled = state.settings.animationsEnabled,
                 onQuickAdd = { id ->
-                    tap(context, state.settings.hapticsEnabled)
                     burst++
                     viewModel.quickAdd(id)
                 },
                 onOpenInput = { sheetItem = focusEntry?.item },
                 onVoiceAmount = { amount ->
-                    tap(context, state.settings.hapticsEnabled)
+                    haptics.tap()
                     burst++
                     focusEntry?.item?.let { viewModel.save(it, amount) }
                 },
@@ -111,7 +114,10 @@ fun DashboardScreen(
                     if (state.settings.fullVoiceMode) {
                         item {
                             Button(
-                                onClick = fullVoice.launch,
+                                onClick = {
+                                    haptics.tap()
+                                    fullVoice.launch()
+                                },
                                 enabled = fullVoice.available,
                                 modifier = Modifier.fillMaxWidth().height(76.dp),
                                 shape = MaterialTheme.shapes.medium,
@@ -153,7 +159,6 @@ fun DashboardScreen(
                             flags = state.settings.effectiveFlags,
                             animationsEnabled = state.settings.animationsEnabled,
                             onClick = {
-                                tap(context, state.settings.hapticsEnabled)
                                 if (entry.item.measurement == MeasurementType.CHECK) {
                                     burst++
                                     viewModel.quickAdd(entry.item.id)
@@ -162,7 +167,6 @@ fun DashboardScreen(
                                 }
                             },
                             onQuickAdd = {
-                                tap(context, state.settings.hapticsEnabled)
                                 burst++
                                 viewModel.quickAdd(entry.item.id)
                             },
@@ -170,7 +174,10 @@ fun DashboardScreen(
                     }
                     item {
                         Spacer(Modifier.height(4.dp))
-                        Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = hapticClick { onOpenSettings() },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             Text("Упражнения и настройки")
                         }
                     }
@@ -189,7 +196,6 @@ fun DashboardScreen(
                 viewModel.save(item, amount)
                 sheetItem = null
                 burst++
-                tap(context, state.settings.hapticsEnabled)
             },
         )
     }

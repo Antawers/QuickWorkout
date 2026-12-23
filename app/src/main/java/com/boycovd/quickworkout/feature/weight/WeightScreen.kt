@@ -24,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +42,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boycovd.quickworkout.core.domain.WeightCsvParser
 import com.boycovd.quickworkout.core.domain.epochDayToDate
 import com.boycovd.quickworkout.core.model.WeightEntry
+import com.boycovd.quickworkout.ui.components.AppSnackbarHost
+import com.boycovd.quickworkout.ui.util.hapticClick
+import com.boycovd.quickworkout.ui.util.showBriefSnackbar
 import kotlinx.coroutines.launch
 
 @Composable
@@ -58,7 +60,7 @@ fun WeightScreen(
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        viewModel.events.collect { message -> snackbarHostState.showSnackbar(message) }
+        viewModel.events.collect { message -> snackbarHostState.showBriefSnackbar(message) }
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -69,12 +71,12 @@ fun WeightScreen(
             ?.bufferedReader(Charsets.UTF_8)
             ?.use { it.readText() }
         if (text == null) {
-            scope.launch { snackbarHostState.showSnackbar("Не удалось прочитать файл") }
+            scope.launch { snackbarHostState.showBriefSnackbar("Не удалось прочитать файл") }
             return@rememberLauncherForActivityResult
         }
         val entries = WeightCsvParser.parse(text)
         if (entries.isEmpty()) {
-            scope.launch { snackbarHostState.showSnackbar("В файле не найдено записей о весе") }
+            scope.launch { snackbarHostState.showBriefSnackbar("В файле не найдено записей о весе") }
         } else {
             viewModel.importEntries(entries)
         }
@@ -82,7 +84,7 @@ fun WeightScreen(
 
     Scaffold(
         modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { AppSnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             Modifier
@@ -114,7 +116,7 @@ fun WeightScreen(
                         )
                         Spacer(Modifier.padding(start = 8.dp))
                         Button(
-                            onClick = {
+                            onClick = hapticClick {
                                 val kg = weightText.replace(',', '.').toDoubleOrNull()
                                 if (kg != null && kg > 0) {
                                     viewModel.saveToday(kg)
@@ -126,7 +128,7 @@ fun WeightScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Button(
-                        onClick = {
+                        onClick = hapticClick {
                             importLauncher.launch(arrayOf("text/csv", "text/plain", "*/*"))
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -157,10 +159,10 @@ fun WeightScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = { editTarget = weight }) {
+                    IconButton(onClick = hapticClick { editTarget = weight }) {
                         Icon(Icons.Filled.Edit, contentDescription = "Изменить вес")
                     }
-                    IconButton(onClick = { viewModel.delete(weight.id) }) {
+                    IconButton(onClick = hapticClick { viewModel.delete(weight.id) }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Удалить вес")
                     }
                 }
@@ -223,10 +225,15 @@ private fun WeightEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(date!!.toEpochDay().toInt(), kg!!) }, enabled = canSave) {
+            TextButton(
+                onClick = hapticClick { onSave(date!!.toEpochDay().toInt(), kg!!) },
+                enabled = canSave,
+            ) {
                 Text("Сохранить")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = {
+            TextButton(onClick = hapticClick { onDismiss() }) { Text("Отмена") }
+        },
     )
 }
