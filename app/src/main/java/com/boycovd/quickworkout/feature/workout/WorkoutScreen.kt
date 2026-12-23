@@ -1,5 +1,8 @@
 package com.boycovd.quickworkout.feature.workout
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +18,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,6 +47,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -105,6 +114,23 @@ fun WorkoutScreen(
         }
     }
 
+    val context = LocalContext.current
+    val cuePlayer = remember { WorkoutCuePlayer(context) }
+    DisposableEffect(cuePlayer) {
+        onDispose { cuePlayer.release() }
+    }
+    val currentSettings by rememberUpdatedState(state.settings)
+    LaunchedEffect(cuePlayer) {
+        viewModel.cues.collect { cue ->
+            val s = currentSettings
+            cuePlayer.play(
+                cue = cue,
+                sound = s.workoutSoundEnabled,
+                vibration = s.workoutVibrationEnabled,
+            )
+        }
+    }
+
     val currentState by rememberUpdatedState(state)
     val voice = rememberVoiceInput { result ->
         if (result.text.isBlank()) return@rememberVoiceInput
@@ -139,6 +165,7 @@ fun WorkoutScreen(
                         haptics.tap()
                         onOpenSettings()
                     },
+                    onMove = { id, dir -> viewModel.movePlanItem(id, dir) },
                 )
 
                 session.phase == WorkoutPhase.FINISHED -> WorkoutSummaryContent(
@@ -222,6 +249,7 @@ private fun WorkoutPreview(
     state: WorkoutUiState,
     onStart: () -> Unit,
     onOpenSettings: () -> Unit,
+    onMove: (Long, Int) -> Unit,
 ) {
     Column(
         Modifier
@@ -273,12 +301,14 @@ private fun WorkoutPreview(
 
         state.plan.forEachIndexed { index, entry ->
             Card(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
+                    Modifier.fillMaxWidth().padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -298,6 +328,20 @@ private fun WorkoutPreview(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                         )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(
+                            onClick = { onMove(entry.plan.id, -1) },
+                            enabled = index > 0,
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Выше")
+                        }
+                        IconButton(
+                            onClick = { onMove(entry.plan.id, 1) },
+                            enabled = index < state.plan.lastIndex,
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Ниже")
+                        }
                     }
                 }
             }
@@ -336,6 +380,19 @@ private fun WorkoutActiveContent(
     val nowMono = state.nowMono
     val remaining = session.remainingSeconds(nowMono)
     val elapsed = session.elapsedWorkSeconds(nowMono)
+
+    var lastCompleted by remember { mutableStateOf(session.completed.size) }
+    var showAdded by remember { mutableStateOf(false) }
+    LaunchedEffect(session.completed.size) {
+        if (session.completed.size > lastCompleted) {
+            showAdded = true
+            kotlinx.coroutines.delay(600)
+            showAdded = false
+        }
+        lastCompleted = session.completed.size
+    }
+    val addedScale by animateFloatAsState(targetValue = if (showAdded) 1f else 0.7f, label = "addedScale")
+    val addedAlpha by animateFloatAsState(targetValue = if (showAdded) 1f else 0f, label = "addedAlpha")
 
     Column(
         Modifier
@@ -379,6 +436,24 @@ private fun WorkoutActiveContent(
             progress = { session.completed.size.toFloat() / totalSets },
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+                .height(20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "✓ Подход записан",
+                color = NeonMint,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.graphicsLayer {
+                    alpha = addedAlpha
+                    scaleX = addedScale
+                    scaleY = addedScale
+                },
+            )
+        }
         Spacer(Modifier.height(4.dp))
 
         Column(
@@ -600,6 +675,9 @@ private fun RepsWorkPhase(
             )
         }
         Spacer(Modifier.height(10.dp))
+        val doneInteraction = remember { MutableInteractionSource() }
+        val donePressed by doneInteraction.collectIsPressedAsState()
+        val doneScale by animateFloatAsState(targetValue = if (donePressed) 0.96f else 1f, label = "donePress")
         Button(
             onClick = {
                 haptics.tap()
@@ -613,7 +691,14 @@ private fun RepsWorkPhase(
                 }
             },
             enabled = isCheck || parsed != null,
-            modifier = Modifier.fillMaxWidth().height(58.dp),
+            interactionSource = doneInteraction,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(58.dp)
+                .graphicsLayer {
+                    scaleX = doneScale
+                    scaleY = doneScale
+                },
             shape = MaterialTheme.shapes.medium,
         ) { Text("Готово", style = MaterialTheme.typography.titleLarge) }
 
@@ -695,12 +780,22 @@ private fun TimedWorkPhase(
             ) { Text("+15 сек") }
         }
         Spacer(Modifier.height(8.dp))
+        val doneInteraction = remember { MutableInteractionSource() }
+        val donePressed by doneInteraction.collectIsPressedAsState()
+        val doneScale by animateFloatAsState(targetValue = if (donePressed) 0.96f else 1f, label = "donePressTimed")
         Button(
             onClick = {
                 haptics.tap()
                 viewModel.completeSet(null)
             },
-            modifier = Modifier.fillMaxWidth().height(54.dp),
+            interactionSource = doneInteraction,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .graphicsLayer {
+                    scaleX = doneScale
+                    scaleY = doneScale
+                },
             shape = MaterialTheme.shapes.medium,
         ) { Text("Готово досрочно", style = MaterialTheme.typography.titleLarge) }
         Spacer(Modifier.height(8.dp))
@@ -807,18 +902,34 @@ private fun VoiceButton(
     onBeforeLaunch: () -> Unit = {},
 ) {
     val haptics = LocalHaptics.current
-    OutlinedButton(
+    val enabled = voice.available && !paused
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(targetValue = if (pressed) 0.96f else 1f, label = "voicePress")
+    Button(
         onClick = {
             haptics.tap()
             onBeforeLaunch()
             voice.launch()
         },
-        enabled = voice.available && !paused,
-        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        interactionSource = interactionSource,
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+            containerColor = NeonCyan,
+            contentColor = androidx.compose.ui.graphics.Color(0xFF121212),
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
     ) {
         Icon(MicIcon, contentDescription = null)
         Spacer(Modifier.width(8.dp))
-        Text(if (voice.available && !paused) label else "Голосовой ввод приостановлен")
+        Text(if (enabled) label else "Голосовой ввод приостановлен")
     }
 }
 

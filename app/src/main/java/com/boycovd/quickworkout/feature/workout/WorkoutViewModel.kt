@@ -316,6 +316,12 @@ class WorkoutViewModel(
         }
     }
 
+    fun movePlanItem(planId: Long, direction: Int) {
+        viewModelScope.launch {
+            repository.movePlanItem(planId, direction)
+        }
+    }
+
     private suspend fun saveEntryOrNull(
         session: WorkoutSession,
         amount: Int,
@@ -427,16 +433,20 @@ class WorkoutViewModel(
         return nextWaitMs(advanced, nowMono)
     }
 
-    /** Emits [WorkoutCue.TIMED_TICK] once for each of the last 3 seconds of a timed set. */
+    /** Emits [WorkoutCue.TIMED_TICK] once for each of the last seconds of a timed set or rest. */
     private fun emitTimedTicks(session: WorkoutSession, nowMono: Long) {
-        if (session.phase != WorkoutPhase.WORK || session.currentEntry?.isTimed != true) return
+        val isTimedWork = session.phase == WorkoutPhase.WORK && session.currentEntry?.isTimed == true
+        val isRest = session.phase == WorkoutPhase.REST
+        if (!isTimedWork && !isRest) return
         val key = Triple(session.exerciseIndex, session.setIndex, session.phaseDeadlineMono)
         if (key != timedTickKey) {
             timedTickKey = key
             lastTimedTickSecond = Int.MAX_VALUE
         }
         val remaining = session.remainingSeconds(nowMono) ?: return
-        if (remaining in 1..3 && remaining < lastTimedTickSecond) {
+        // Rest: warn 5 seconds before end. Timed work: last 3 seconds.
+        val window = if (isRest) 5 else 3
+        if (remaining in 1..window && remaining < lastTimedTickSecond) {
             lastTimedTickSecond = remaining
             _cues.tryEmit(WorkoutCue.TIMED_TICK)
         }

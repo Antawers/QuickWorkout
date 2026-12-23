@@ -117,11 +117,12 @@ internal fun WorkoutSettingsSection(
         },
     )
     Text(
-        "Во время подхода приложение слушает «готово 12» (или «готова 12»). " +
+        "Во время подхода приложение слушает «готово 30» (или «готова 30»). " +
             "Кнопка микрофона и ручной ввод остаются доступны всегда. " +
-            "Для постоянного прослушивания нужен доступ к микрофону.",
+            "Для постоянного прослушивания нужен доступ к микрофону. " +
+            "При нажатии кнопка подсветится зеленым на 0.5 сек.",
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurface,
     )
     WorkoutSwitchRow(
         label = "Звуковые сигналы",
