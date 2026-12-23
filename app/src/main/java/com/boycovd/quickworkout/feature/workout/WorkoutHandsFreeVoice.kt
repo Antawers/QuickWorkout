@@ -47,6 +47,50 @@ private class HandsFreeSpeechController(
     private var recognizer: SpeechRecognizer? = null
     private var stopped = false
     private var idleRetries = 0
+    private var currentSpeech: SpeechRecognizer? = null
+
+    override fun onReadyForSpeech(params: Bundle?) = Unit
+
+    override fun onBeginningOfSpeech() = Unit
+
+    override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+    override fun onEndOfSpeech() = Unit
+
+    override fun onRmsChanged(rmsdB: Float) = Unit
+
+    override fun onPartialResults(partialResults: Bundle?) = Unit
+
+    override fun onResults(results: Bundle?) {
+        if (stopped || recognizer !== currentSpeech) return
+        val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            ?.firstOrNull()
+        idleRetries = 0
+        if (!text.isNullOrBlank()) onSpoken(text)
+    }
+
+    override fun onError(error: Int) {
+        if (stopped || recognizer !== currentSpeech) return
+        when (error) {
+            SpeechRecognizer.ERROR_NO_MATCH,
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                idleRetries = (idleRetries + 1).coerceAtMost(6)
+                schedule(80L * idleRetries)
+            }
+
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> schedule(400)
+            SpeechRecognizer.ERROR_CLIENT,
+            SpeechRecognizer.ERROR_AUDIO -> schedule(350)
+
+            SpeechRecognizer.ERROR_NETWORK,
+            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> schedule(900)
+
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> stop()
+            else -> schedule(700)
+        }
+    }
+
+    override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
     fun start() {
         stopped = false
@@ -70,9 +114,10 @@ private class HandsFreeSpeechController(
         val current = recognizer
         recognizer = null
         if (current != null) {
-            runCatching { current.cancel() }
-            runCatching { current.destroy() }
+            current.cancel()
+            current.destroy()
         }
+        currentSpeech = null
     }
 
     private fun startListening() {
@@ -83,6 +128,7 @@ private class HandsFreeSpeechController(
             schedule(1000)
             return
         }
+        currentSpeech = speech
         recognizer = speech
         speech.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = Unit
@@ -94,7 +140,7 @@ private class HandsFreeSpeechController(
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
             override fun onResults(results: Bundle?) {
-                if (stopped || recognizer !== speech) return
+                if (stopped || recognizer !== currentSpeech) return
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                 idleRetries = 0
@@ -103,23 +149,20 @@ private class HandsFreeSpeechController(
             }
 
             override fun onError(error: Int) {
-                if (stopped || recognizer !== speech) return
+                if (stopped || recognizer !== currentSpeech) return
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                    -> {
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                         idleRetries = (idleRetries + 1).coerceAtMost(6)
                         schedule(80L * idleRetries)
                     }
 
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> schedule(400)
                     SpeechRecognizer.ERROR_CLIENT,
-                    SpeechRecognizer.ERROR_AUDIO,
-                    -> schedule(350)
+                    SpeechRecognizer.ERROR_AUDIO -> schedule(350)
 
                     SpeechRecognizer.ERROR_NETWORK,
-                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
-                    -> schedule(900)
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> schedule(900)
 
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> stop()
                     else -> schedule(700)
@@ -133,7 +176,7 @@ private class HandsFreeSpeechController(
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
         runCatching { speech.startListening(intent) }.onFailure {
-            if (recognizer === speech) schedule(700)
+            if (recognizer === currentSpeech) schedule(700)
         }
     }
 }
