@@ -134,6 +134,7 @@ class BackupRepositoryImpl(
         put("glassDesign", settings.glassDesign)
         put("animations", settings.animationsEnabled)
         put("haptics", settings.hapticsEnabled)
+        put("infoMessages", settings.infoMessagesEnabled)
         put("darkTheme", settings.darkTheme)
     }
 
@@ -201,6 +202,7 @@ class BackupRepositoryImpl(
             glassDesign = json.optBoolean("glassDesign", false),
             animationsEnabled = json.optBoolean("animations", true),
             hapticsEnabled = json.optBoolean("haptics", true),
+            infoMessagesEnabled = json.optBoolean("infoMessages", false),
             darkTheme = json.optBoolean("darkTheme", true),
         )
     }

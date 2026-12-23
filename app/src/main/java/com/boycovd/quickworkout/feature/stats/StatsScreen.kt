@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.Icons
@@ -65,6 +66,7 @@ import com.boycovd.quickworkout.core.model.TrackerEntry
 import com.boycovd.quickworkout.ui.components.AppSnackbarHost
 import com.boycovd.quickworkout.ui.theme.NeonCyan
 import com.boycovd.quickworkout.ui.theme.SurfaceElevated
+import com.boycovd.quickworkout.ui.util.LocalInfoMessagesEnabled
 import com.boycovd.quickworkout.ui.util.hapticClick
 import com.boycovd.quickworkout.ui.util.hapticClickable
 import com.boycovd.quickworkout.ui.util.showBriefSnackbar
@@ -101,6 +103,7 @@ fun StatsScreen(
     var selectedEpochDay by remember { mutableStateOf<Int?>(null) }
     var editTarget by remember { mutableStateOf<EntryEditTarget?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val infoMessagesEnabled by rememberUpdatedState(LocalInfoMessagesEnabled.current)
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault()) }
     val todayKey = remember { LocalDate.now().toEpochDay().toInt() }
     val selectedDay = selectedEpochDay?.let { day ->
@@ -112,7 +115,12 @@ fun StatsScreen(
     val canEdit = state.allowStatsEditing
 
     LaunchedEffect(Unit) {
-        viewModel.events.collect { message -> snackbarHostState.showBriefSnackbar(message) }
+        viewModel.events.collect { message ->
+            snackbarHostState.showBriefSnackbar(
+                message = message,
+                infoMessagesEnabled = infoMessagesEnabled,
+            )
+        }
     }
 
     LaunchedEffect(canEdit) {

@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import com.boycovd.quickworkout.core.domain.WeightCsvParser
 import com.boycovd.quickworkout.core.domain.epochDayToDate
 import com.boycovd.quickworkout.core.model.WeightEntry
 import com.boycovd.quickworkout.ui.components.AppSnackbarHost
+import com.boycovd.quickworkout.ui.util.LocalInfoMessagesEnabled
 import com.boycovd.quickworkout.ui.util.hapticClick
 import com.boycovd.quickworkout.ui.util.showBriefSnackbar
 import kotlinx.coroutines.launch
@@ -56,11 +58,17 @@ fun WeightScreen(
     var weightText by remember { mutableStateOf("") }
     var editTarget by remember { mutableStateOf<WeightEntry?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val infoMessagesEnabled by rememberUpdatedState(LocalInfoMessagesEnabled.current)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        viewModel.events.collect { message -> snackbarHostState.showBriefSnackbar(message) }
+        viewModel.events.collect { message ->
+            snackbarHostState.showBriefSnackbar(
+                message = message,
+                infoMessagesEnabled = infoMessagesEnabled,
+            )
+        }
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -71,12 +79,22 @@ fun WeightScreen(
             ?.bufferedReader(Charsets.UTF_8)
             ?.use { it.readText() }
         if (text == null) {
-            scope.launch { snackbarHostState.showBriefSnackbar("Не удалось прочитать файл") }
+            scope.launch {
+                snackbarHostState.showBriefSnackbar(
+                    message = "Не удалось прочитать файл",
+                    informational = false,
+                )
+            }
             return@rememberLauncherForActivityResult
         }
         val entries = WeightCsvParser.parse(text)
         if (entries.isEmpty()) {
-            scope.launch { snackbarHostState.showBriefSnackbar("В файле не найдено записей о весе") }
+            scope.launch {
+                snackbarHostState.showBriefSnackbar(
+                    message = "В файле не найдено записей о весе",
+                    informational = false,
+                )
+            }
         } else {
             viewModel.importEntries(entries)
         }

@@ -58,6 +58,8 @@ data class AppSettings(
     val glassDesign: Boolean = false,
     val animationsEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    /** Short "saved"/"deleted" messages. Off by default to keep the screen quiet. */
+    val infoMessagesEnabled: Boolean = false,
     val darkTheme: Boolean = true,
 ) {
     val effectiveFlags: DisplayFlags

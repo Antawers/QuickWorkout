@@ -26,7 +26,11 @@ data class DashboardUiState(
 
 sealed interface DashboardEvent {
     data class OpenInput(val item: TrackerItem) : DashboardEvent
-    data class Message(val text: String, val canUndo: Boolean = false) : DashboardEvent
+    data class Message(
+        val text: String,
+        val canUndo: Boolean = false,
+        val isError: Boolean = false,
+    ) : DashboardEvent
 }
 
 class DashboardViewModel(private val container: AppContainer) : ViewModel() {
@@ -61,7 +65,9 @@ class DashboardViewModel(private val container: AppContainer) : ViewModel() {
             when (container.addEntryUseCase(item, amount)) {
                 is AddResult.Added -> _events.emit(DashboardEvent.Message("Записано", true))
                 AddResult.Removed -> _events.emit(DashboardEvent.Message("Снято"))
-                AddResult.Invalid -> _events.emit(DashboardEvent.Message("Введите число больше нуля"))
+                AddResult.Invalid -> _events.emit(
+                    DashboardEvent.Message("Введите число больше нуля", isError = true),
+                )
             }
         }
     }

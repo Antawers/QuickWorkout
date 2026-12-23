@@ -24,9 +24,14 @@ data class SettingsUiState(
     val items: List<TrackerItem> = emptyList(),
 )
 
+data class SettingsMessage(
+    val text: String,
+    val isError: Boolean = false,
+)
+
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
-    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    val events: SharedFlow<String> = _events.asSharedFlow()
+    private val _events = MutableSharedFlow<SettingsMessage>(extraBufferCapacity = 8)
+    val events: SharedFlow<SettingsMessage> = _events.asSharedFlow()
 
     val state: StateFlow<SettingsUiState> = combine(
         container.settingsRepository.observe(),
@@ -60,14 +65,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             } else {
                 container.trackerRepository.update(item)
             }
-            _events.emit("Сохранено")
+            _events.emit(SettingsMessage("Сохранено"))
         }
     }
 
     fun setGoal(itemId: Long, goal: Goal) {
         viewModelScope.launch {
             container.trackerRepository.setGoal(itemId, container.clock.today().year, goal)
-            _events.emit("Цель обновлена")
+            _events.emit(SettingsMessage("Цель обновлена"))
         }
     }
 
@@ -81,21 +86,21 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             val other = list[target]
             container.trackerRepository.update(current.copy(sortOrder = other.sortOrder))
             container.trackerRepository.update(other.copy(sortOrder = current.sortOrder))
-            _events.emit("Порядок обновлён")
+            _events.emit(SettingsMessage("Порядок обновлён"))
         }
     }
 
     fun setArchived(itemId: Long, archived: Boolean) {
         viewModelScope.launch {
             container.trackerRepository.setArchived(itemId, archived)
-            _events.emit(if (archived) "В архиве" else "Возвращено")
+            _events.emit(SettingsMessage(if (archived) "В архиве" else "Возвращено"))
         }
     }
 
     fun delete(itemId: Long) {
         viewModelScope.launch {
             container.trackerRepository.delete(itemId)
-            _events.emit("Удалено безвозвратно")
+            _events.emit(SettingsMessage("Удалено безвозвратно"))
         }
     }
 
@@ -103,14 +108,21 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.trackerRepository.observeItems(true).first()
                 .forEach { container.trackerRepository.delete(it.id) }
-            _events.emit("Все данные удалены")
+            _events.emit(SettingsMessage("Все данные удалены"))
         }
     }
 
     fun export(uri: Uri) {
         viewModelScope.launch {
             val result = container.backupRepository.exportCsv(uri)
-            _events.emit(result.exceptionOrNull()?.message ?: "Экспорт готов")
+            val error = result.exceptionOrNull()
+            _events.emit(
+                if (error == null) {
+                    SettingsMessage("Экспорт готов")
+                } else {
+                    SettingsMessage(error.message ?: "Ошибка экспорта", isError = true)
+                },
+            )
         }
     }
 
@@ -118,7 +130,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val result = container.backupRepository.exportBackup(uri)
             _events.emit(
-                result.exceptionOrNull()?.let { "Ошибка: ${it.message}" } ?: "Бэкап сохранён",
+                result.exceptionOrNull()?.let { SettingsMessage("Ошибка: ${it.message}", isError = true) }
+                    ?: SettingsMessage("Бэкап сохранён"),
             )
         }
     }
@@ -128,12 +141,19 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             container.backupRepository.importBackup(uri).fold(
                 onSuccess = { result ->
                     _events.emit(
-                        "Восстановлено: ${result.items} элементов, " +
-                            "${result.goals} целей, ${result.entries} записей",
+                        SettingsMessage(
+                            "Восстановлено: ${result.items} элементов, " +
+                                "${result.goals} целей, ${result.entries} записей",
+                        ),
                     )
                 },
                 onFailure = { error ->
-                    _events.emit("Ошибка восстановления: ${error.message}")
+                    _events.emit(
+                        SettingsMessage(
+                            "Ошибка восстановления: ${error.message}",
+                            isError = true,
+                        ),
+                    )
                 },
             )
         }

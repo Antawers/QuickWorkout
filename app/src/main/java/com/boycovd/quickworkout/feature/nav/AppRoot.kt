@@ -50,6 +50,7 @@ import com.boycovd.quickworkout.ui.components.AppSnackbarHost
 import com.boycovd.quickworkout.ui.theme.QuickWorkoutTheme
 import com.boycovd.quickworkout.ui.util.AndroidHaptics
 import com.boycovd.quickworkout.ui.util.LocalHaptics
+import com.boycovd.quickworkout.ui.util.LocalInfoMessagesEnabled
 import com.boycovd.quickworkout.ui.util.showBriefSnackbar
 import kotlinx.coroutines.flow.first
 
@@ -92,15 +93,26 @@ fun AppRoot(container: AppContainer) {
                 if (current.animationsEnabled) voiceBurst++
             }
             val action = if (feedback.canUndo) "Отменить" else null
-            val result = snackbarHostState.showBriefSnackbar(feedback.message, actionLabel = action)
+            val result = snackbarHostState.showBriefSnackbar(
+                message = feedback.message,
+                actionLabel = action,
+                infoMessagesEnabled = current.infoMessagesEnabled,
+                informational = !feedback.isError && action == null,
+            )
             if (result == SnackbarResult.ActionPerformed) {
                 container.undoManager.undo()
-                snackbarHostState.showBriefSnackbar("Отменено")
+                snackbarHostState.showBriefSnackbar(
+                    message = "Отменено",
+                    infoMessagesEnabled = current.infoMessagesEnabled,
+                )
             }
         }
     }
 
-    CompositionLocalProvider(LocalHaptics provides haptics) {
+    CompositionLocalProvider(
+        LocalHaptics provides haptics,
+        LocalInfoMessagesEnabled provides settings.infoMessagesEnabled,
+    ) {
     QuickWorkoutTheme(
         darkTheme = settings.darkTheme,
         glassDesign = settings.glassDesign,

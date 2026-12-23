@@ -39,6 +39,7 @@ private object Keys {
     val GLASS_DESIGN = booleanPreferencesKey("glass_design")
     val ANIMATIONS = booleanPreferencesKey("animations")
     val HAPTICS = booleanPreferencesKey("haptics")
+    val INFO_MESSAGES = booleanPreferencesKey("info_messages")
     val DARK = booleanPreferencesKey("dark_theme")
 }
 
@@ -90,6 +91,7 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
             glassDesign = prefs[Keys.GLASS_DESIGN] ?: false,
             animationsEnabled = prefs[Keys.ANIMATIONS] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
+            infoMessagesEnabled = prefs[Keys.INFO_MESSAGES] ?: false,
             darkTheme = prefs[Keys.DARK] ?: true,
         )
     }
@@ -121,6 +123,7 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         prefs[Keys.GLASS_DESIGN] = settings.glassDesign
         prefs[Keys.ANIMATIONS] = settings.animationsEnabled
         prefs[Keys.HAPTICS] = settings.hapticsEnabled
+        prefs[Keys.INFO_MESSAGES] = settings.infoMessagesEnabled
         prefs[Keys.DARK] = settings.darkTheme
     }
 }

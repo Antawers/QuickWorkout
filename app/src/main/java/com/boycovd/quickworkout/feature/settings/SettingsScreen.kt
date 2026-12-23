@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ import com.boycovd.quickworkout.core.model.MeasurementType
 import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.feature.voice.VoicePermissions
 import com.boycovd.quickworkout.ui.components.AppSnackbarHost
+import com.boycovd.quickworkout.ui.util.LocalInfoMessagesEnabled
 import com.boycovd.quickworkout.ui.util.hapticClick
 import com.boycovd.quickworkout.ui.util.hapticClickable
 import com.boycovd.quickworkout.ui.util.hapticToggleable
@@ -66,7 +68,7 @@ private enum class SettingsCategory(val title: String, val subtitle: String) {
     SCREEN("Экран и режим", "Полный, минимум, фокус, панели"),
     VOICE("Голос", "Кнопка и триггер «Запиши»"),
     ITEMS("Упражнения и привычки", "Список, порядок, цели"),
-    FEEL("Ощущения и тема", "Стекло, анимации, вибрация"),
+    FEEL("Ощущения и тема", "Стекло, анимации, вибрация, сообщения"),
     DATA("Данные и бэкап", "Редактирование, экспорт, восстановление"),
 }
 
@@ -81,6 +83,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val infoMessagesEnabled by rememberUpdatedState(LocalInfoMessagesEnabled.current)
     val voicePermissionsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
@@ -88,7 +91,10 @@ fun SettingsScreen(
             viewModel.updateSettings { it.copy(handsFreeVoice = true) }
         } else {
             scope.launch {
-                snackbarHostState.showBriefSnackbar("Нужен доступ к микрофону для триггера")
+                snackbarHostState.showBriefSnackbar(
+                    message = "Нужен доступ к микрофону для триггера",
+                    informational = false,
+                )
             }
         }
     }
@@ -117,7 +123,13 @@ fun SettingsScreen(
     ) { uri -> if (uri != null) restoreUri = uri }
 
     LaunchedEffect(Unit) {
-        viewModel.events.collect { message -> snackbarHostState.showBriefSnackbar(message) }
+        viewModel.events.collect { message ->
+            snackbarHostState.showBriefSnackbar(
+                message = message.text,
+                infoMessagesEnabled = infoMessagesEnabled,
+                informational = !message.isError,
+            )
+        }
     }
 
     Scaffold(
@@ -287,7 +299,10 @@ fun SettingsScreen(
                                 viewModel.updateSettings { it.copy(handsFreeVoice = false) }
                             } else if (!VoicePermissions.recognizerAvailable(context)) {
                                 scope.launch {
-                                    snackbarHostState.showBriefSnackbar("Системный распознаватель речи недоступен")
+                                    snackbarHostState.showBriefSnackbar(
+                                        message = "Системный распознаватель речи недоступен",
+                                        informational = false,
+                                    )
                                 }
                             } else if (VoicePermissions.microphoneGranted(context)) {
                                 viewModel.updateSettings { it.copy(handsFreeVoice = true) }
@@ -406,6 +421,15 @@ fun SettingsScreen(
                         SwitchRow("Анимации", state.settings.animationsEnabled) { value ->
                             viewModel.updateSettings { it.copy(animationsEnabled = value) }
                         }
+                        SwitchRow("Информационные сообщения", state.settings.infoMessagesEnabled) { value ->
+                            viewModel.updateSettings { it.copy(infoMessagesEnabled = value) }
+                        }
+                        Text(
+                            "Короткие сообщения о сохранении и изменениях. По умолчанию выключены; " +
+                                "сообщения с «Отменить» и ошибки показываются всегда.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         SwitchRow("Вибрация", state.settings.hapticsEnabled) { value ->
                             viewModel.updateSettings { it.copy(hapticsEnabled = value) }
                         }

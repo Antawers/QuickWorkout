@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import com.boycovd.quickworkout.core.model.TrackerItem
 import com.boycovd.quickworkout.ui.components.MicIcon
 import com.boycovd.quickworkout.ui.components.ParticleBurst
 import com.boycovd.quickworkout.ui.util.LocalHaptics
+import com.boycovd.quickworkout.ui.util.LocalInfoMessagesEnabled
 import com.boycovd.quickworkout.ui.util.hapticClick
 import com.boycovd.quickworkout.ui.util.showBriefSnackbar
 
@@ -50,6 +52,7 @@ fun DashboardScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptics = LocalHaptics.current
+    val infoMessagesEnabled by rememberUpdatedState(LocalInfoMessagesEnabled.current)
     var sheetItem by remember { mutableStateOf<TrackerItem?>(null) }
     var burst by remember { mutableLongStateOf(0L) }
     val fullVoice = rememberVoiceInput { result ->
@@ -65,6 +68,8 @@ fun DashboardScreen(
                     val result = snackbarHostState.showBriefSnackbar(
                         message = event.text,
                         actionLabel = action,
+                        infoMessagesEnabled = infoMessagesEnabled,
+                        informational = !event.isError && action == null,
                     )
                     if (result == SnackbarResult.ActionPerformed) viewModel.undo()
                 }
