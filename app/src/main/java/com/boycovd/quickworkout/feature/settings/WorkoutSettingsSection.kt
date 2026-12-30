@@ -6,16 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -69,6 +63,19 @@ internal fun WorkoutSettingsSection(
     )
     Text(
         "После включения появится вкладка «Тренировка» с одной тренировкой «Моя тренировка».",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    // Показываем разделение упражнений и привычек
+    WorkoutSwitchRow(
+        label = "Показывать только упражнения",
+        checked = settings.showExercisesOnlyInPlan,
+        onChange = { value ->
+            onUpdateSettings { it.copy(showExercisesOnlyInPlan = value) }
+        },
+    )
+    Text(
+        "При отключении будут показаны привычки из списка упражнений.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -153,14 +160,18 @@ internal fun WorkoutSettingsSection(
             },
         ) { Text("+ Добавить") }
     }
-    if (plan.isEmpty()) {
+    val filteredPlan = settings.showExercisesOnlyInPlan
+        ? plan.filter { entry -> entry.item.kind == TrackerKind.EXERCISE && entry.item.measurement != MeasurementType.DURATION && !entry.item.archived }
+        : plan
+
+    if (filteredPlan.isEmpty()) {
         Text(
             "Пока пусто. Добавьте упражнения, укажите подходы и цель — например, 4 × 12 или 3 × 45 сек.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    plan.forEachIndexed { index, entry ->
+    filteredPlan.forEachIndexed { index, entry ->
         Card(
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             shape = MaterialTheme.shapes.small,
@@ -185,13 +196,10 @@ internal fun WorkoutSettingsSection(
                 ) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Выше") }
                 IconButton(
                     onClick = hapticClick { onMovePlanItem(entry.plan.id, 1) },
-                    enabled = index < plan.lastIndex,
+                    enabled = index < filteredPlan.lastIndex,
                 ) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Ниже") }
                 IconButton(
-                    onClick = hapticClick {
-                        editorTarget = entry.plan
-                        editorOpen = true
-                    },
+                    onClick = hapticClick { editorTarget = entry.plan; editorOpen = true },
                 ) { Icon(Icons.Filled.Edit, contentDescription = "Изменить") }
                 IconButton(onClick = hapticClick { onDeletePlanItem(entry.plan.id) }) {
                     Icon(Icons.Filled.Delete, contentDescription = "Убрать из тренировки")
@@ -309,68 +317,6 @@ private fun WorkoutPlanEditorDialog(
                             Spacer(Modifier.height(4.dp))
                         }
                     }
-                } else if (selected != null) {
-                    Text(selected.name, style = MaterialTheme.typography.titleLarge)
-                    selected.equipment.describe(selected.defaultWeightKg)?.let { equipment ->
-                        Text(equipment, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = sets,
-                    onValueChange = { value ->
-                        if (value.all(Char::isDigit)) sets = value.take(3)
-                    },
-                    label = { Text("Подходов") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (selected?.measurement != MeasurementType.CHECK) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = target,
-                        onValueChange = { value ->
-                            if (value.all(Char::isDigit)) target = value.take(4)
-                        },
-                        label = {
-                            Text(
-                                if (selected?.measurement == MeasurementType.SECONDS) {
-                                    "Цель, секунд"
-                                } else {
-                                    "Цель, повторений"
-                                },
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Text(
-                        "Для отметки «Чек» один подход = одно выполнение.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (selected != null) {
-                    Spacer(Modifier.height(8.dp))
-                    val label = selected.equipment.describe(selected.defaultWeightKg)
-                    val result = if (selected.measurement == MeasurementType.SECONDS) {
-                        "${parsedSets ?: "?"} × ${parsedTarget ?: "?"} сек"
-                    } else {
-                        "${parsedSets ?: "?"} × ${parsedTarget ?: "?"} раз"
-                    }
-                    Text(
-                        buildString {
-                            append(result)
-                            if (label != null) append(" · $label")
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         },

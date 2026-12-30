@@ -69,6 +69,8 @@ data class AppSettings(
     val workoutVoiceEnabled: Boolean = true,
     val workoutSoundEnabled: Boolean = true,
     val workoutVibrationEnabled: Boolean = true,
+    /** Показывать только упражнения в плане тренировки (вместо привычек). */
+    val showExercisesOnlyInPlan: Boolean = true,
 ) {
     val effectiveFlags: DisplayFlags
         get() = customFlags ?: when (displayMode) {

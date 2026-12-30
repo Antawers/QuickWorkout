@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.snapFlingBehavior
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -147,6 +148,22 @@ fun StatsScreen(
         ) {
             Text("Статистика", style = MaterialTheme.typography.headlineLarge)
 
+            // Поиск упражнения
+            var searchText by remember { mutableStateOf("") }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    label = { Text("Поиск упражнения") },
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                )
+                IconButton(onClick = { searchText = "" }) {
+                    Icon(Icons.Filled.Clear, contentDescription = "Очистить поиск")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+
             if (state.items.isEmpty()) {
                 Spacer(Modifier.height(24.dp))
                 Text("Добавьте упражнение или привычку, чтобы увидеть статистику")
@@ -154,14 +171,14 @@ fun StatsScreen(
             }
 
             Spacer(Modifier.height(16.dp))
+            var filteredItems = state.items.filter { item ->
+                item.name.toLowerCase().contains(searchText.toLowerCase())
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.items, key = { it.id }) { item ->
+                items(filteredItems, key = { it.id }) { item ->
                     FilterChip(
                         selected = item.id == state.selectedItemId,
-                        onClick = hapticClick {
-                            viewModel.selectItem(item.id)
-                            selectedEpochDay = null
-                        },
+                        onClick = hapticClick { viewModel.selectItem(item.id); selectedEpochDay = null },
                         label = { Text(item.name) },
                     )
                 }

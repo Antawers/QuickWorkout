@@ -46,6 +46,7 @@ private object Keys {
     val WORKOUT_VOICE = booleanPreferencesKey("workout_voice")
     val WORKOUT_SOUND = booleanPreferencesKey("workout_sound")
     val WORKOUT_VIBRATION = booleanPreferencesKey("workout_vibration")
+    val SHOW_EXERCISES_ONLY_IN_PLAN = booleanPreferencesKey("show_exercises_only_in_plan")
 }
 
 class SettingsRepositoryImpl(private val context: Context) : SettingsRepository {
@@ -104,6 +105,7 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
             workoutVoiceEnabled = prefs[Keys.WORKOUT_VOICE] ?: true,
             workoutSoundEnabled = prefs[Keys.WORKOUT_SOUND] ?: true,
             workoutVibrationEnabled = prefs[Keys.WORKOUT_VIBRATION] ?: true,
+            showExercisesOnlyInPlan = prefs[Keys.SHOW_EXERCISES_ONLY_IN_PLAN] ?: true,
         )
     }
 
@@ -141,5 +143,6 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
         prefs[Keys.WORKOUT_VOICE] = settings.workoutVoiceEnabled
         prefs[Keys.WORKOUT_SOUND] = settings.workoutSoundEnabled
         prefs[Keys.WORKOUT_VIBRATION] = settings.workoutVibrationEnabled
+        prefs[Keys.SHOW_EXERCISES_ONLY_IN_PLAN] = settings.showExercisesOnlyInPlan
     }
 }
